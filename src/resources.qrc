@@ -17,13 +17,17 @@
         <file>qml/SystemPage.qml</file>
         <file>qml/LayoutPage.qml</file>
         <file>qml/SecurityPage.qml</file>
+        <file>i18n/bg.json</file>
+        <file>i18n/ca.json</file>
         <file>i18n/cs.json</file>
         <file>i18n/da.json</file>
         <file>i18n/de.json</file>
+        <file>i18n/el.json</file>
         <file>i18n/es-MX.json</file>
         <file>i18n/et.json</file>
         <file>i18n/fi.json</file>
         <file>i18n/fr.json</file>
+        <file>i18n/hr.json</file>
         <file>i18n/hu.json</file>
         <file>i18n/it.json</file>
         <file>i18n/lt.json</file>
@@ -33,9 +37,13 @@
         <file>i18n/pl.json</file>
         <file>i18n/pt-BR.json</file>
         <file>i18n/pt.json</file>
+        <file>i18n/ro.json</file>
         <file>i18n/ru.json</file>
         <file>i18n/sk.json</file>
+        <file>i18n/sl.json</file>
+        <file>i18n/sr.json</file>
         <file>i18n/sv.json</file>
+        <file>i18n/tr.json</file>
         <file>i18n/uk.json</file>
     </qresource>
 </RCC>
