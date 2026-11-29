@@ -62,11 +62,11 @@ Dialog {
     anchors.centerIn: parent
     modal: true
     width: 560
-    title: addMode ? "Нова комбінація" : (binding.title || "Комбінація")
+    title: addMode ? qsTr("New binding") : (binding.title || qsTr("Binding"))
     standardButtons: Dialog.Cancel | Dialog.Ok
     onOpened: capture.forceActiveFocus()
-    Component.onCompleted: standardButton(Dialog.Ok).text = "Зберегти"
-    onAboutToShow: standardButton(Dialog.Cancel).text = "Скасувати"
+    Component.onCompleted: standardButton(Dialog.Ok).text = qsTr("Save")
+    onAboutToShow: standardButton(Dialog.Cancel).text = qsTr("Cancel")
 
     onAccepted: accepted2(combo, nameField.text, commandField.text)
 
@@ -76,7 +76,7 @@ Dialog {
 
         Label {
             visible: !dialog.addMode
-            text: "Зараз: " + (dialog.binding.pretty || "")
+            text: qsTr("Now: %1").arg(dialog.binding.pretty || "")
             color: theme.muted
         }
 
@@ -84,16 +84,16 @@ Dialog {
             id: nameField
             visible: dialog.addMode
             Layout.fillWidth: true
-            placeholderText: "Назва (наприклад, «Telegram»)"
+            placeholderText: qsTr("Name (for example, “Telegram”)")
         }
         TextField {
             id: commandField
             visible: dialog.addMode
             Layout.fillWidth: true
-            placeholderText: "Команда (наприклад, uwsm-app -- telegram-desktop)"
+            placeholderText: qsTr("Command (for example, uwsm-app -- telegram-desktop)")
         }
 
-        Label { text: "Модифікатори"; color: theme.muted }
+        Label { text: qsTr("Modifiers"); color: theme.muted }
         RowLayout {
             spacing: 8
             Repeater {
@@ -110,7 +110,7 @@ Dialog {
             }
         }
 
-        Label { text: "Клавіша"; color: theme.muted }
+        Label { text: qsTr("Key"); color: theme.muted }
         Rectangle {
             id: capture
             Layout.fillWidth: true
@@ -125,7 +125,7 @@ Dialog {
             Label {
                 anchors.centerIn: parent
                 text: dialog.combo.length ? backend.prettyKeys(dialog.combo)
-                                          : (capture.activeFocus ? "Натисніть клавішу…" : "Клацніть і натисніть клавішу")
+                                          : (capture.activeFocus ? qsTr("Press a key…") : qsTr("Click, then press a key"))
                 font.pixelSize: 20
                 font.bold: dialog.combo.length > 0
                 color: dialog.combo.length ? theme.foreground : theme.muted
@@ -155,14 +155,14 @@ Dialog {
             wrapMode: Text.Wrap
             visible: dialog.conflict !== null
             color: theme.danger
-            text: dialog.conflict ? "Ця комбінація вже зайнята: «" + dialog.conflict.title + "». Її буде замінено." : ""
+            text: dialog.conflict ? qsTr("This combination is already taken by “%1”. It will be replaced.").arg(dialog.conflict.title) : ""
         }
         Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             visible: !dialog.superOn && !dialog.ctrlOn && !dialog.altOn && dialog.key.length === 1
             color: theme.muted
-            text: "Без модифікатора ця клавіша перестане друкуватися в усіх програмах."
+            text: qsTr("Without a modifier, this key will stop typing in every app.")
         }
     }
 }

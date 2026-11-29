@@ -38,7 +38,7 @@ RowLayout {
         text: ""
         visible: row.overridden
         ToolTip.visible: hovered
-        ToolTip.text: "Повернути типове значення"
+        ToolTip.text: qsTr("Restore the default")
         onClicked: row.reset()
     }
 }

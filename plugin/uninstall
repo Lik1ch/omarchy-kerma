@@ -26,7 +26,7 @@ fi
 if [[ ${1:-} == --reset ]]; then
   if [[ -f $HYPR/hyprland.lua ]] && grep -q 'require("hypr.kerma")' "$HYPR/hyprland.lua"; then
     cp "$HYPR/hyprland.lua" "$HYPR/hyprland.lua.bak.$(date +%s)"
-    grep -v -e 'require("hypr.kerma")' -e 'застосунку «Керма»' "$HYPR/hyprland.lua" >"$HYPR/hyprland.lua.new"
+    grep -v -e 'require("hypr.kerma")' -e 'застосунку «Керма»' -e 'changed in the Kerma app' "$HYPR/hyprland.lua" >"$HYPR/hyprland.lua.new"
     mv -f "$HYPR/hyprland.lua.new" "$HYPR/hyprland.lua"
   fi
   rm -f "$HYPR/kerma.lua"

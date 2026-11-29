@@ -17,5 +17,13 @@
         <file>qml/SystemPage.qml</file>
         <file>qml/LayoutPage.qml</file>
         <file>qml/SecurityPage.qml</file>
+        <file>i18n/de.json</file>
+        <file>i18n/es-MX.json</file>
+        <file>i18n/fr.json</file>
+        <file>i18n/it.json</file>
+        <file>i18n/pl.json</file>
+        <file>i18n/pt-BR.json</file>
+        <file>i18n/pt.json</file>
+        <file>i18n/uk.json</file>
     </qresource>
 </RCC>

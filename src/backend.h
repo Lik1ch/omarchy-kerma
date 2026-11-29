@@ -116,6 +116,9 @@ public:
     Q_INVOKABLE void openFile(const QString &path);
     Q_INVOKABLE void refresh() { bump(); }
 
+    // The language binding descriptions are shown in, from the Translator.
+    void setUiLanguage(const QString &code);
+
 signals:
     void changed();
     void busyChanged();
@@ -141,6 +144,7 @@ private:
     int m_revision = 0;
     QHash<QString, QString> m_descriptions;
     bool m_descriptionsLoaded = false;
+    QString m_uiLanguage = "en";
     QVariantList m_monitorSnapshot;
     QProcess *m_passwd = nullptr;
     QProcess *m_enroll = nullptr;

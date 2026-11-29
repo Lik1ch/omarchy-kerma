@@ -11,6 +11,7 @@
 #include <QStandardPaths>
 #include <memory>
 
+#include "i18n.h"
 #include "proc.h"
 
 static bool fileContains(const QString &path, const QString &needle) {
@@ -20,11 +21,11 @@ static bool fileContains(const QString &path, const QString &needle) {
 
 static const QList<QPair<QString, QString>> &fingerNames() {
     static const QList<QPair<QString, QString>> names = {
-        {"right-index-finger", "Правий вказівний"}, {"right-middle-finger", "Правий середній"},
-        {"right-thumb", "Правий великий"}, {"right-ring-finger", "Правий безіменний"},
-        {"right-little-finger", "Правий мізинець"}, {"left-index-finger", "Лівий вказівний"},
-        {"left-middle-finger", "Лівий середній"}, {"left-thumb", "Лівий великий"},
-        {"left-ring-finger", "Лівий безіменний"}, {"left-little-finger", "Лівий мізинець"},
+        {"right-index-finger", "Right index finger"}, {"right-middle-finger", "Right middle finger"},
+        {"right-thumb", "Right thumb"}, {"right-ring-finger", "Right ring finger"},
+        {"right-little-finger", "Right little finger"}, {"left-index-finger", "Left index finger"},
+        {"left-middle-finger", "Left middle finger"}, {"left-thumb", "Left thumb"},
+        {"left-ring-finger", "Left ring finger"}, {"left-little-finger", "Left little finger"},
     };
     return names;
 }
@@ -32,7 +33,7 @@ static const QList<QPair<QString, QString>> &fingerNames() {
 QVariantList Backend::fingers() const {
     QVariantList list;
     for (const auto &[id, name] : fingerNames())
-        list << QVariantMap{{"id", id}, {"name", name}};
+        list << QVariantMap{{"id", id}, {"name", Tr(name)}};
     return list;
 }
 
@@ -120,25 +121,25 @@ void Backend::changePassword(const QString &current, const QString &next) {
         QString message;
         bool ok = code == 0 && output->contains("successfully");
         if (ok) {
-            message = "Пароль змінено.";
+            message = T("Password changed.");
         } else if (!failure->isEmpty()) {
             static const QHash<QString, QString> reasons = {
-                {"The password is shorter than", "Пароль закороткий."},
-                {"is a palindrome", "Пароль — паліндром."},
-                {"too similar to the old one", "Новий пароль надто схожий на старий."},
-                {"dictionary word", "Пароль базується на слові зі словника."},
-                {"too simplistic", "Пароль надто простий."},
-                {"fewer than", "Пароль має замало різних символів."},
+                {"The password is shorter than", "The password is too short."},
+                {"is a palindrome", "The password is a palindrome."},
+                {"too similar to the old one", "The new password is too similar to the old one."},
+                {"dictionary word", "The password is based on a dictionary word."},
+                {"too simplistic", "The password is too simple."},
+                {"fewer than", "The password has too few different characters."},
             };
-            message = "Пароль не підходить: " + *failure;
+            message = T("The password was rejected: %1").arg(*failure);
             for (auto it = reasons.begin(); it != reasons.end(); ++it)
-                if (failure->contains(it.key())) message = it.value();
+                if (failure->contains(it.key())) message = Tr(it.value());
         } else if (output->contains("Authentication token manipulation") || output->contains("Authentication failure")) {
-            message = "Поточний пароль неправильний.";
+            message = T("The current password is wrong.");
         } else if (output->contains("do not match")) {
-            message = "Паролі не збігаються.";
+            message = T("The passwords don't match.");
         } else {
-            message = "Не вдалося змінити пароль.";
+            message = T("Could not change the password.");
         }
         emit passwordResult(ok, message);
         process->deleteLater();
@@ -163,33 +164,33 @@ void Backend::enrollFinger(const QString &finger) {
             const QString result = line.section(':', 1).trimmed();
             *last = result;
             static const QHash<QString, QString> texts = {
-                {"enroll-stage-passed", "Добре! Прикладіть палець ще раз"},
-                {"enroll-retry-scan", "Не прочиталося, спробуйте ще раз"},
-                {"enroll-swipe-too-short", "Занадто швидко, спробуйте ще раз"},
-                {"enroll-finger-not-centered", "Прикладіть палець по центру"},
-                {"enroll-remove-and-retry", "Приберіть палець і прикладіть знову"},
-                {"enroll-completed", "Відбиток записано"},
-                {"enroll-failed", "Не вдалося записати відбиток"},
-                {"enroll-data-full", "Пам'ять сканера заповнена"},
-                {"enroll-duplicate", "Цей палець уже записано"},
+                {"enroll-stage-passed", "Good! Touch the sensor again"},
+                {"enroll-retry-scan", "Could not read it, try again"},
+                {"enroll-swipe-too-short", "Too fast, try again"},
+                {"enroll-finger-not-centered", "Center your finger on the sensor"},
+                {"enroll-remove-and-retry", "Lift your finger and touch again"},
+                {"enroll-completed", "Fingerprint enrolled"},
+                {"enroll-failed", "Could not enroll the fingerprint"},
+                {"enroll-data-full", "The sensor's memory is full"},
+                {"enroll-duplicate", "This finger is already enrolled"},
             };
             if (result == "enroll-stage-passed")
                 ++*passed;
-            emit enrollProgress(texts.value(result, result), *passed);
+            emit enrollProgress(texts.contains(result) ? Tr(texts.value(result)) : result, *passed);
         }
     });
     connect(process, &QProcess::finished, this, [this, process, last](int code, QProcess::ExitStatus) {
         m_enroll = nullptr;
         const bool ok = code == 0 && *last == "enroll-completed";
-        QString message = ok ? "Відбиток записано." : "Запис відбитка не завершено.";
-        if (*last == "enroll-duplicate") message = "Цей палець уже записано.";
-        if (*last == "enroll-data-full") message = "Пам'ять сканера заповнена — видаліть старий відбиток.";
+        QString message = ok ? T("Fingerprint enrolled.") : T("Fingerprint enrollment did not finish.");
+        if (*last == "enroll-duplicate") message = T("This finger is already enrolled.");
+        if (*last == "enroll-data-full") message = T("The sensor's memory is full — delete an old fingerprint.");
         emit enrollFinished(ok, message);
         process->deleteLater();
         bump();
     });
     process->start("fprintd-enroll", {"-f", finger});
-    emit enrollProgress("Прикладіть палець до сканера", 0);
+    emit enrollProgress(T("Touch the fingerprint sensor"), 0);
 }
 
 void Backend::cancelEnroll() {
@@ -202,7 +203,7 @@ void Backend::cancelEnroll() {
 
 void Backend::deleteFinger(const QString &finger) {
     const ProcResult r = runProc("fprintd-delete", {qEnvironmentVariable("USER"), "-f", finger}, 10000);
-    emit notice(r.ok ? "Відбиток видалено" : "Не вдалося видалити відбиток:\n" + (r.out + r.err).trimmed(), !r.ok);
+    emit notice(r.ok ? T("Fingerprint deleted") : T("Could not delete the fingerprint:\n%1").arg((r.out + r.err).trimmed()), !r.ok);
     bump();
 }
 
@@ -219,17 +220,17 @@ void Backend::runInTerminal(const QString &action) {
         {"drive-password", "omarchy-drive-password"},
         {"sudo-15", "omarchy-sudo-passwordless 15"},
         {"sudo-off", "omarchy-sudo-passwordless --disable"},
-        {"firewall-status", "sudo ufw status verbose; read -rp 'Enter — закрити'"},
+        {"firewall-status", "sudo ufw status verbose; read -rp 'Press Enter to close'"},
         {"update", "omarchy-update"},
     };
     if (!commands.contains(action))
         return;
     if (!startDetached("omarchy-launch-floating-terminal-with-presentation", {commands.value(action)}))
-        emit notice("Не вдалося відкрити термінал", true);
+        emit notice(T("Could not open a terminal"), true);
 }
 
 void Backend::setFirewall(bool on) {
-    runAsync("pkexec", {"ufw", on ? "enable" : "disable"}, on ? "Фаєрвол увімкнено" : "Фаєрвол вимкнено");
+    runAsync("pkexec", {"ufw", on ? "enable" : "disable"}, on ? T("Firewall on") : T("Firewall off"));
 }
 
 void Backend::setCrashReports(bool on) {
@@ -239,7 +240,7 @@ void Backend::setCrashReports(bool on) {
 }
 
 void Backend::setBluetooth(bool on) {
-    runAsync("omarchy", {"bluetooth", "power", on ? "on" : "off"}, on ? "Bluetooth увімкнено" : "Bluetooth вимкнено");
+    runAsync("omarchy", {"bluetooth", "power", on ? "on" : "off"}, on ? T("Bluetooth on") : T("Bluetooth off"));
 }
 
 void Backend::lockNow() { startDetached("omarchy", {"system", "lock"}); }
@@ -287,7 +288,7 @@ void Backend::clearRecentFiles() {
                              "xmlns:mime=\"http://www.freedesktop.org/standards/shared-mime-info\">\n</xbel>\n";
     QString error;
     const bool ok = !QFileInfo::exists(path) || writeFileAtomically(path, empty, &error);
-    emit notice(ok ? "Історію недавніх файлів очищено" : error, !ok);
+    emit notice(ok ? T("Recent files cleared") : error, !ok);
 }
 
 // ---- Window layouts ------------------------------------------------------------
@@ -326,7 +327,7 @@ void Backend::setWindowLayout(const QString &layout, bool everywhere) {
         ? "omarchy-hyprland-workspace-layout-default \"$1\" && rm -f \"$2\"/[0-9]*.lua && omarchy-restart-hyprctl "
           "&& omarchy-shell -q omarchy.workspaces refresh; omarchy-shell -q omarchy.dock refresh; true"
         : "omarchy-hyprland-workspace-layout-default \"$1\"";
-    runAsync("bash", {"-c", script, "kerma", layout, layoutsDir()}, "Макет вікон змінено");
+    runAsync("bash", {"-c", script, "kerma", layout, layoutsDir()}, T("Window layout changed"));
 }
 
 void Backend::clearWorkspaceOverride(const QString &workspace) {
@@ -336,5 +337,5 @@ void Backend::clearWorkspaceOverride(const QString &workspace) {
         return;
     QFile::remove(layoutsDir() + "/" + workspace + ".lua");
     runAsync("bash", {"-c", "omarchy-restart-hyprctl; omarchy-shell -q omarchy.workspaces refresh; omarchy-shell -q omarchy.dock refresh; true"},
-             QStringLiteral("Робочий простір %1 тепер використовує загальний макет").arg(workspace));
+             T("Workspace %1 now uses the common layout").arg(workspace));
 }

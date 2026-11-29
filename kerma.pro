@@ -9,7 +9,9 @@ HEADERS += \
     src/store.h \
     src/keys.h \
     src/backend.h \
-    src/theme.h
+    src/theme.h \
+    src/translator.h \
+    src/i18n.h
 
 SOURCES += \
     src/main.cpp \
@@ -21,7 +23,8 @@ SOURCES += \
     src/monitors.cpp \
     src/system.cpp \
     src/security.cpp \
-    src/theme.cpp
+    src/theme.cpp \
+    src/translator.cpp
 
 RESOURCES += src/resources.qrc
 

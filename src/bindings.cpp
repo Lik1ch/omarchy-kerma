@@ -8,6 +8,7 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 
+#include "i18n.h"
 #include "keys.h"
 #include "proc.h"
 
@@ -22,22 +23,36 @@ QString Backend::prettyKeys(const QString &keys) const {
 // Bindings describe themselves in English. Omarchy ships a Ukrainian catalog
 // for its own; one with a number in it ("Switch to workspace 3") matches its
 // pattern ("Switch to workspace %1"). Anything else shows as written.
+void Backend::setUiLanguage(const QString &code) {
+    if (code == m_uiLanguage)
+        return;
+    m_uiLanguage = code;
+    m_descriptions.clear();
+    m_descriptionsLoaded = false;
+    bump();
+}
+
+// Bindings describe themselves in English. Omarchy ships a catalog per
+// language for its own (default/i18n/<code>/keybindings.json); one with a
+// number in it ("Switch to workspace 3") matches its pattern ("Switch to
+// workspace %1"). Anything else shows as written.
 QString Backend::translateDescription(const QString &english) {
     if (!m_descriptionsLoaded) {
         m_descriptionsLoaded = true;
         const QString root = qEnvironmentVariable("OMARCHY_PATH", "/usr/share/omarchy");
-        QFile file(root + "/default/i18n/uk/keybindings.json");
-        if (file.open(QIODevice::ReadOnly)) {
+        for (const QString &code : {m_uiLanguage.section('-', 0, 0), m_uiLanguage}) {
+            QFile file(root + "/default/i18n/" + code + "/keybindings.json");
+            if (!file.open(QIODevice::ReadOnly))
+                continue;
             const QJsonObject o = QJsonDocument::fromJson(file.readAll()).object();
             for (auto it = o.begin(); it != o.end(); ++it)
-                if (it.value().isString())
+                if (it.value().isString() && !it.value().toString().isEmpty())
                     m_descriptions.insert(it.key(), it.value().toString());
         }
-        // A few of the user's own common ones that the catalog doesn't know.
-        m_descriptions.insert("Universal copy", m_descriptions.value("Universal copy", "Універсальне копіювання"));
-        m_descriptions.insert("Universal paste", m_descriptions.value("Universal paste", "Універсальне вставлення"));
-        m_descriptions.insert("Universal cut", m_descriptions.value("Universal cut", "Універсальне вирізання"));
-        m_descriptions.insert("Select all", m_descriptions.value("Select all", "Виділити все"));
+        // A few common ones from personal configs that the catalog lacks.
+        for (const char *own : {"Universal copy", "Universal paste", "Universal cut", "Select all"})
+            if (!m_descriptions.contains(own) && T(own) != QLatin1String(own))
+                m_descriptions.insert(own, T(own));
     }
     if (english.isEmpty())
         return {};
@@ -64,18 +79,18 @@ QString Backend::translateDescription(const QString &english) {
 
 QString Backend::sourceLabel(const QString &path) const {
     static const QHash<QString, QString> groups = {
-        {"applications.lua", "Застосунки"}, {"clipboard.lua", "Буфер обміну"},
-        {"dictation.lua", "Диктування"}, {"input-method.lua", "Метод введення"},
-        {"media.lua", "Звук, яскравість і медіа"}, {"tiling.lua", "Вікна та робочі простори"},
-        {"utilities.lua", "Меню та утиліти"}, {"jis.lua", "Клавіатура JIS"},
+        {"applications.lua", "Apps"}, {"clipboard.lua", "Clipboard"},
+        {"dictation.lua", "Dictation"}, {"input-method.lua", "Input method"},
+        {"media.lua", "Sound, brightness and media"}, {"tiling.lua", "Windows and workspaces"},
+        {"utilities.lua", "Menus and utilities"}, {"jis.lua", "JIS keyboard"},
     };
     if (path == m_store.luaPath())
-        return "Змінено в «Кермі»";
+        return T("Changed in Kerma");
     if (path == m_configHome + "/hypr/bindings.lua")
-        return "Ваш bindings.lua";
+        return T("Your bindings.lua");
     const QString name = QFileInfo(path).fileName();
     if (path.contains("/default/hypr/") && groups.contains(name))
-        return groups.value(name);
+        return Tr(groups.value(name));
     QString shown = path;
     shown.replace(QDir::homePath(), "~");
     return shown;
@@ -89,7 +104,7 @@ QVariantList Backend::bindings() {
     const ProcResult result =
         runProc("lua", {"-E", "-", m_configHome + "/hypr/hyprland.lua"}, 10000, script.readAll());
     if (result.out.isEmpty()) {
-        emit notice(QStringLiteral("Не вдалося прочитати комбінації клавіш:\n%1").arg(result.err.trimmed()), true);
+        emit notice(T("Could not read the key bindings:\n%1").arg(result.err.trimmed()), true);
         return list;
     }
 
@@ -103,7 +118,12 @@ QVariantList Backend::bindings() {
         m["pretty"] = Keys::pretty(keys);
         m["english"] = b.value("description").toString();
         m["title"] = translateDescription(b.value("description").toString());
-        m["group"] = sourceLabel(b.value("source").toString());
+        const QString source = b.value("source").toString();
+        m["group"] = sourceLabel(source);
+        // A stable id to sort groups by, whatever the language.
+        m["groupId"] = source == m_store.luaPath() ? "ours"
+                     : source == m_configHome + "/hypr/bindings.lua" ? "user"
+                     : source.contains("/default/hypr/") ? "omarchy" : "other";
         // Switches (the laptop lid) and mouse buttons aren't keys to press.
         m["editable"] = b.value("kind").toString() != "func" && !keys.startsWith("switch:", Qt::CaseInsensitive) &&
                         !keys.contains("mouse", Qt::CaseInsensitive);
@@ -123,14 +143,15 @@ QVariantList Backend::bindings() {
         m["pretty"] = Keys::pretty(keys);
         m["english"] = e.value("description").toString();
         m["title"] = translateDescription(e.value("description").toString());
-        m["group"] = "Вимкнені";
+        m["group"] = T("Switched off");
+        m["groupId"] = "disabled";
         m["editable"] = false;
         m["ours"] = true;
         m["disabled"] = true;
         list << m;
     }
     if (!result.err.trimmed().isEmpty())
-        emit notice(QStringLiteral("Конфіг прочитано не повністю:\n%1").arg(result.err.trimmed()), true);
+        emit notice(T("The config was only partly read:\n%1").arg(result.err.trimmed()), true);
     return list;
 }
 
@@ -154,7 +175,7 @@ bool Backend::moveBinding(const QVariantMap &binding, const QString &newKeys) {
     if (to.isEmpty() || to.compare(from, Qt::CaseInsensitive) == 0)
         return true;
     if (!binding.value("editable").toBool()) {
-        emit notice("Ця дія задана функцією Lua, тож її можна лише вимкнути, а не перенести на інші клавіші.", true);
+        emit notice(T("This action is a Lua function, so it can only be switched off, not moved to other keys."), true);
         return false;
     }
 
@@ -171,13 +192,13 @@ bool Backend::moveBinding(const QVariantMap &binding, const QString &newKeys) {
                 e["to"] = to;
                 binds[i] = e;
                 m_store.setBindings(binds);
-                return apply(previous, QStringLiteral("Тепер це %1").arg(Keys::pretty(to)));
+                return apply(previous, T("Now it is %1").arg(Keys::pretty(to)));
             }
             if (type == "add" && Keys::normalize(e.value("keys").toString()) == from) {
                 e["keys"] = to;
                 binds[i] = e;
                 m_store.setBindings(binds);
-                return apply(previous, QStringLiteral("Тепер це %1").arg(Keys::pretty(to)));
+                return apply(previous, T("Now it is %1").arg(Keys::pretty(to)));
             }
         }
     }
@@ -193,7 +214,7 @@ bool Backend::moveBinding(const QVariantMap &binding, const QString &newKeys) {
     };
     binds.append(entry);
     m_store.setBindings(binds);
-    return apply(previous, QStringLiteral("Тепер це %1").arg(Keys::pretty(to)));
+    return apply(previous, T("Now it is %1").arg(Keys::pretty(to)));
 }
 
 bool Backend::disableBinding(const QVariantMap &binding) {
@@ -208,19 +229,19 @@ bool Backend::disableBinding(const QVariantMap &binding) {
             if (e.value("type").toString() == "add" && Keys::normalize(e.value("keys").toString()) == keys) {
                 binds.removeAt(i);
                 m_store.setBindings(binds);
-                return apply(previous, QStringLiteral("Комбінацію видалено"));
+                return apply(previous, T("Binding removed"));
             }
         }
     }
     binds.append(QJsonObject{{"type", "disable"}, {"keys", keys}, {"description", binding.value("english").toString()}});
     m_store.setBindings(binds);
-    return apply(previous, QStringLiteral("%1 вимкнено").arg(Keys::pretty(keys)));
+    return apply(previous, T("%1 switched off").arg(Keys::pretty(keys)));
 }
 
 bool Backend::addBinding(const QString &keys, const QString &description, const QString &command) {
     const QString normalized = Keys::normalize(keys);
     if (normalized.isEmpty() || command.trimmed().isEmpty()) {
-        emit notice("Потрібні і комбінація клавіш, і команда.", true);
+        emit notice(T("Both a key combination and a command are needed."), true);
         return false;
     }
     const QJsonObject previous = m_store.data();
@@ -228,7 +249,7 @@ bool Backend::addBinding(const QString &keys, const QString &description, const 
     binds.append(QJsonObject{{"type", "add"}, {"keys", normalized},
                              {"description", description.trimmed()}, {"command", command.trimmed()}});
     m_store.setBindings(binds);
-    return apply(previous, QStringLiteral("Додано %1").arg(Keys::pretty(normalized)));
+    return apply(previous, T("Added %1").arg(Keys::pretty(normalized)));
 }
 
 bool Backend::resetBinding(const QVariantMap &binding) {
@@ -249,13 +270,13 @@ bool Backend::resetBinding(const QVariantMap &binding) {
     if (!removed)
         return true;
     m_store.setBindings(binds);
-    return apply(previous, QStringLiteral("Повернуто як було"));
+    return apply(previous, T("Restored"));
 }
 
 bool Backend::resetAllBindings() {
     const QJsonObject previous = m_store.data();
     m_store.setBindings({});
-    return apply(previous, QStringLiteral("Усі комбінації повернуто до ваших файлів і типових Omarchy"));
+    return apply(previous, T("All bindings handed back to your files and Omarchy's defaults"));
 }
 
 // Omarchy binds Super + L (and Super + Alt + L back) to cycle the current
@@ -326,13 +347,12 @@ bool Backend::setLayoutCycleModes(const QStringList &chosen) {
 
     QString message;
     if (modes.size() < 2)
-        message = "Super + L більше не перемикає макет";
-    else
-        message = "Super + L перемикає: " + QStringList([&] {
-            QStringList names;
-            for (const auto &m : modes)
-                names << (m == "dwindle" ? "плитка" : m == "scrolling" ? "прокрутка" : "вільні вікна");
-            return names;
-        }()).join(" ↔ ");
+        message = T("Super + L no longer switches the layout");
+    else {
+        QStringList names;
+        for (const auto &m : modes)
+            names << (m == "dwindle" ? T("tiling") : m == "scrolling" ? T("scrolling") : T("free windows"));
+        message = T("Super + L switches: %1").arg(names.join(" ↔ "));
+    }
     return apply(previous, message);
 }

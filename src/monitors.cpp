@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "i18n.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -75,21 +76,21 @@ static bool evalMonitors(const QVariantList &configs, QString *error) {
 
 bool Backend::previewMonitors(const QVariantList &configs) {
     if (!m_hyprland) {
-        emit notice("Hyprland не запущено", true);
+        emit notice(T("Hyprland is not running"), true);
         return false;
     }
     int enabled = 0;
     for (const auto &c : configs)
         if (!c.toMap().value("disabled").toBool()) ++enabled;
     if (enabled == 0) {
-        emit notice("Хоча б один монітор має лишитися увімкненим.", true);
+        emit notice(T("At least one display has to stay on."), true);
         return false;
     }
     m_monitorSnapshot = monitors();
     QString error;
     if (!evalMonitors(configs, &error)) {
         revertMonitors();
-        emit notice(QStringLiteral("Hyprland не прийняв налаштування монітора:\n%1").arg(error), true);
+        emit notice(T("Hyprland did not accept the display settings:\n%1").arg(error), true);
         return false;
     }
     return true;
@@ -120,13 +121,13 @@ bool Backend::keepMonitors(const QVariantList &configs) {
         stored[c.value("output").toString()] = m;
     }
     m_store.setMonitors(stored);
-    return apply(previous, QStringLiteral("Налаштування моніторів збережено"));
+    return apply(previous, T("Display settings saved"));
 }
 
 bool Backend::resetMonitors() {
     const QJsonObject previous = m_store.data();
     m_store.setMonitors({});
-    const bool ok = apply(previous, QStringLiteral("Монітори повернуто до ваших файлів"));
+    const bool ok = apply(previous, T("Displays handed back to your files"));
     // Monitor rules only take effect on a reload that includes monitors.
     if (ok && m_hyprland)
         hyprctl({"reload"});

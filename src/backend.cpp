@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "i18n.h"
 
 #include <QDesktopServices>
 #include <QDir>
@@ -66,7 +67,7 @@ bool Backend::apply(const QJsonObject &previous, const QString &success) {
             if (hadLua)
                 writeFileAtomically(m_store.luaPath(), oldLuaContent, nullptr);
             hyprctl({"reload", "config-only"});
-            emit notice(QStringLiteral("Hyprland відхилив зміну, її скасовано:\n%1").arg(errorsAfter), true);
+            emit notice(T("Hyprland rejected the change, so it was undone:\n%1").arg(errorsAfter), true);
             bump();
             return false;
         }
@@ -89,7 +90,7 @@ void Backend::runAsync(const QString &program, const QStringList &args, const QS
                 emit notice(success, false);
         } else {
             QString err = QString::fromUtf8(process->readAllStandardError()).trimmed();
-            emit notice(QStringLiteral("Не вдалося виконати %1%2").arg(program, err.isEmpty() ? QString() : ":\n" + err), true);
+            emit notice(T("Could not run %1%2").arg(program, err.isEmpty() ? QString() : ":\n" + err), true);
         }
         process->deleteLater();
         bump();
@@ -98,7 +99,7 @@ void Backend::runAsync(const QString &program, const QStringList &args, const QS
         if (e == QProcess::FailedToStart) {
             m_busy = false;
             emit busyChanged();
-            emit notice(QStringLiteral("Програму %1 не знайдено").arg(program), true);
+            emit notice(T("Program %1 was not found").arg(program), true);
         }
     });
     process->start(program, args);
@@ -156,7 +157,7 @@ bool Backend::resetOption(const QString &name) {
     m_store.setOptions(opts);
     // A reload starts from Hyprland's defaults and re-reads every file, so
     // the value falls back to whatever the user's own config says.
-    return apply(previous, QStringLiteral("Повернуто типове значення"));
+    return apply(previous, T("Default value restored"));
 }
 
 void Backend::openFile(const QString &path) {

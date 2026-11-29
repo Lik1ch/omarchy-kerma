@@ -38,8 +38,8 @@ ScrollView {
 
     component Status: Label {
         property bool on: false
-        property string onText: "Увімкнено"
-        property string offText: "Вимкнено"
+        property string onText: qsTr("On")
+        property string offText: qsTr("Off")
         text: on ? onText : offText
         color: on ? theme.accent : theme.muted
         font.bold: on
@@ -52,28 +52,28 @@ ScrollView {
 
         Item { height: 28 }
         PageHeader {
-            title: "Безпека і конфіденційність"
-            subtitle: "Дії, що потребують прав адміністратора, відкриваються в терміналі Omarchy, де можна ввести пароль або прикласти палець."
+            title: qsTr("Security and privacy")
+            subtitle: qsTr("Actions that need administrator rights open in Omarchy's terminal, where you can type your password or touch the fingerprint sensor.")
         }
 
         Section {
-            title: "Пароль"
+            title: qsTr("Password")
             SettingRow {
-                label: "Пароль користувача"
-                hint: "Використовується для входу, sudo і розблокування екрана."
-                Button { text: "Змінити…"; onClicked: { passwordDialog.message = ""; passwordDialog.open() } }
+                label: qsTr("User password")
+                hint: qsTr("Used to log in, for sudo and to unlock the screen.")
+                Button { text: qsTr("Change…"); onClicked: { passwordDialog.message = ""; passwordDialog.open() } }
             }
             SettingRow {
-                label: "Заблокувати екран зараз"
-                Button { text: "Заблокувати"; onClicked: backend.lockNow() }
+                label: qsTr("Lock the screen now")
+                Button { text: qsTr("Lock"); onClicked: backend.lockNow() }
             }
         }
 
         Section {
-            title: "Відбитки пальців"
+            title: qsTr("Fingerprints")
             Label {
                 visible: !page.s.fingerprintDevice
-                text: "Сканер відбитків не знайдено. Якщо він під'єднаний через хаб монітора, перевірте, чи увімкнено монітор."
+                text: qsTr("No fingerprint sensor found. If it is connected through a monitor's USB hub, check that the monitor is on.")
                 color: theme.muted
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
@@ -81,29 +81,29 @@ ScrollView {
             }
             SettingRow {
                 visible: !!page.s.fingerprintDevice
-                label: "Сканер"
+                label: qsTr("Sensor")
                 hint: page.s.fingerprintDeviceName || ""
-                Status { on: true; onText: "Під'єднано" }
+                Status { on: true; onText: qsTr("Connected") }
             }
             Repeater {
                 model: page.s.enrolled || []
                 delegate: SettingRow {
                     required property string modelData
                     label: page.fingerName(modelData)
-                    hint: "Записаний відбиток"
-                    Button { text: "Видалити"; onClicked: { confirmDelete.finger = modelData; confirmDelete.open() } }
+                    hint: qsTr("Enrolled fingerprint")
+                    Button { text: qsTr("Delete"); onClicked: { confirmDelete.finger = modelData; confirmDelete.open() } }
                 }
             }
             SettingRow {
                 visible: !!page.s.fingerprintDevice
-                label: "Записати новий відбиток"
+                label: qsTr("Enroll a new fingerprint")
                 ComboBox {
                     id: fingerBox
                     Layout.preferredWidth: 220
                     model: page.fingerList.map(f => f.name)
                 }
                 Button {
-                    text: "Записати"
+                    text: qsTr("Enroll")
                     highlighted: true
                     onClicked: {
                         enrollDialog.finger = page.fingerList[fingerBox.currentIndex].id
@@ -116,91 +116,91 @@ ScrollView {
                 }
             }
             SettingRow {
-                label: "Відбиток для sudo і запитів пароля"
-                hint: "Палець замість пароля в терміналі та системних вікнах" + (page.s.fingerprintLock ? " і на екрані блокування." : ".")
+                label: qsTr("Fingerprint for sudo and password prompts")
+                hint: page.s.fingerprintLock ? qsTr("A finger instead of the password in the terminal, system dialogs and on the lock screen.") : qsTr("A finger instead of the password in the terminal and system dialogs.")
                 Status { on: !!page.s.fingerprintSudo }
                 Button {
-                    text: page.s.fingerprintSudo ? "Вимкнути" : "Налаштувати"
+                    text: page.s.fingerprintSudo ? qsTr("Switch off") : qsTr("Set up")
                     onClicked: backend.runInTerminal(page.s.fingerprintSudo ? "fingerprint-remove" : "fingerprint-setup")
                 }
             }
         }
 
         Section {
-            title: "Вхід і доступ"
+            title: qsTr("Sign-in and access")
             SettingRow {
-                label: "Ключ безпеки (FIDO2)"
-                hint: "YubiKey чи інший ключ замість пароля для sudo."
+                label: qsTr("Security key (FIDO2)")
+                hint: qsTr("A YubiKey or another key instead of the password for sudo.")
                 Status { on: !!page.s.fido2 }
                 Button {
-                    text: page.s.fido2 ? "Вимкнути" : "Налаштувати"
+                    text: page.s.fido2 ? qsTr("Switch off") : qsTr("Set up")
                     onClicked: backend.runInTerminal(page.s.fido2 ? "fido2-remove" : "fido2-setup")
                 }
             }
             SettingRow {
-                label: "sudo без пароля"
-                hint: "Тимчасово не питати пароль для sudo. Безпечніше тримати вимкненим."
-                Status { on: !!page.s.passwordlessSudo; onText: "Активно" }
-                Button { text: "На 15 хв"; visible: !page.s.passwordlessSudo; onClicked: backend.runInTerminal("sudo-15") }
-                Button { text: "Вимкнути"; visible: !!page.s.passwordlessSudo; onClicked: backend.runInTerminal("sudo-off") }
+                label: qsTr("Passwordless sudo")
+                hint: qsTr("Don't ask for the sudo password for a while. Safer to keep off.")
+                Status { on: !!page.s.passwordlessSudo; onText: qsTr("Active") }
+                Button { text: qsTr("For 15 min"); visible: !page.s.passwordlessSudo; onClicked: backend.runInTerminal("sudo-15") }
+                Button { text: qsTr("Switch off"); visible: !!page.s.passwordlessSudo; onClicked: backend.runInTerminal("sudo-off") }
             }
             SettingRow {
-                label: "Віддалений доступ (SSH-сервер)"
-                hint: "Дозволяє під'єднуватися до цього комп'ютера через ssh."
+                label: qsTr("Remote access (SSH server)")
+                hint: qsTr("Lets others connect to this computer over ssh.")
                 Status { on: !!page.s.sshd }
                 Button {
-                    text: page.s.sshd ? "Вимкнути" : "Налаштувати"
+                    text: page.s.sshd ? qsTr("Switch off") : qsTr("Set up")
                     onClicked: backend.runInTerminal(page.s.sshd ? "sshd-remove" : "sshd-setup")
                 }
             }
         }
 
         Section {
-            title: "Система і диск"
+            title: qsTr("System and disk")
             SettingRow {
-                label: "Фаєрвол (ufw)"
-                hint: "Блокує вхідні з'єднання, які ви не дозволили."
+                label: qsTr("Firewall (ufw)")
+                hint: qsTr("Blocks incoming connections you haven't allowed.")
                 Switch { checked: !!page.s.firewall; onToggled: backend.setFirewall(checked) }
-                Button { text: "Правила"; onClicked: backend.runInTerminal("firewall-status") }
+                Button { text: qsTr("Rules"); onClicked: backend.runInTerminal("firewall-status") }
             }
             SettingRow {
-                label: "Шифрування диска"
-                hint: page.s.encrypted ? "Диск зашифровано (LUKS). Пароль питається під час запуску." : "Зашифрованих розділів не знайдено."
-                Status { on: !!page.s.encrypted; onText: "Зашифровано"; offText: "Немає" }
-                Button { text: "Змінити пароль диска"; visible: !!page.s.encrypted; onClicked: backend.runInTerminal("drive-password") }
+                label: qsTr("Disk encryption")
+                hint: page.s.encrypted ? qsTr("The disk is encrypted (LUKS). The password is asked for at startup.") : qsTr("No encrypted partitions found.")
+                Status { on: !!page.s.encrypted; onText: qsTr("Encrypted"); offText: qsTr("None") }
+                Button { text: qsTr("Change the disk password"); visible: !!page.s.encrypted; onClicked: backend.runInTerminal("drive-password") }
             }
             SettingRow {
                 label: "Secure Boot"
-                hint: "Перевірка підпису завантажувача під час запуску."
-                Status { on: page.s.secureBoot === 1; offText: page.s.secureBoot === -1 ? "Невідомо" : "Вимкнено" }
+                hint: qsTr("Checks the boot loader's signature at startup.")
+                Status { on: page.s.secureBoot === 1; offText: page.s.secureBoot === -1 ? qsTr("Unknown") : qsTr("Off") }
             }
         }
 
         Section {
-            title: "Конфіденційність"
+            title: qsTr("Privacy")
             SettingRow {
-                label: "Мікрофон зараз використовують"
-                hint: page.mic.length ? page.mic.join(", ") : "Ніхто"
-                Status { on: page.mic.length > 0; onText: "Записує"; offText: "Не використовується" }
+                label: qsTr("Using the microphone now")
+                hint: page.mic.length ? page.mic.join(", ") : qsTr("Nobody")
+                Status { on: page.mic.length > 0; onText: qsTr("Recording"); offText: qsTr("Not in use") }
             }
             SettingRow {
-                label: "Камеру зараз використовують"
-                hint: page.camera.length ? page.camera.join(", ") : "Ніхто"
-                Status { on: page.camera.length > 0; onText: "Увімкнена"; offText: "Не використовується" }
+                label: qsTr("Using the camera now")
+                hint: page.camera.length ? page.camera.join(", ") : qsTr("Nobody")
+                Status { on: page.camera.length > 0; onText: qsTr("On"); offText: qsTr("Not in use") }
             }
             SettingRow {
                 label: "Bluetooth"
                 Switch { checked: !!page.s.bluetooth; onToggled: backend.setBluetooth(checked) }
             }
             SettingRow {
-                label: "Сповіщення про збої програм"
-                hint: "Omarchy показує, яка програма впала, і пропонує розібратися."
+                label: qsTr("App crash notifications")
+                hint: qsTr("Omarchy shows which app crashed and offers to look into it.")
                 Switch { checked: !!page.s.crashReports; onToggled: backend.setCrashReports(checked) }
             }
             SettingRow {
-                label: "Недавні файли"
-                hint: "Список нещодавно відкритих файлів у файловому менеджері та програмах."
-                Button { text: "Очистити"; onClicked: backend.clearRecentFiles() }
+                label: qsTr("Recent files")
+                hint: qsTr("The list of recently opened files in the file manager and apps.")
+                Button { text: qsTr("Clear"); onClicked: backend.clearRecentFiles() }
             }
         }
         Item { height: 28 }
@@ -215,27 +215,27 @@ ScrollView {
         anchors.centerIn: parent
         modal: true
         width: 460
-        title: "Зміна пароля"
+        title: qsTr("Change password")
         onClosed: { current.text = ""; next1.text = ""; next2.text = ""; message = "" }
         ColumnLayout {
             width: parent.width
             spacing: 10
-            TextField { id: current; Layout.fillWidth: true; echoMode: TextInput.Password; placeholderText: "Поточний пароль" }
-            TextField { id: next1; Layout.fillWidth: true; echoMode: TextInput.Password; placeholderText: "Новий пароль" }
-            TextField { id: next2; Layout.fillWidth: true; echoMode: TextInput.Password; placeholderText: "Новий пароль ще раз" }
+            TextField { id: current; Layout.fillWidth: true; echoMode: TextInput.Password; placeholderText: qsTr("Current password") }
+            TextField { id: next1; Layout.fillWidth: true; echoMode: TextInput.Password; placeholderText: qsTr("New password") }
+            TextField { id: next2; Layout.fillWidth: true; echoMode: TextInput.Password; placeholderText: qsTr("New password again") }
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 visible: text.length > 0
                 color: passwordDialog.ok ? theme.accent : theme.danger
-                text: next2.text.length && next1.text !== next2.text ? "Паролі не збігаються." : passwordDialog.message
+                text: next2.text.length && next1.text !== next2.text ? qsTr("The passwords don't match.") : passwordDialog.message
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 BusyIndicator { running: passwordDialog.busy; visible: running; implicitWidth: 32; implicitHeight: 32 }
-                Button { text: passwordDialog.ok ? "Готово" : "Скасувати"; onClicked: passwordDialog.close() }
+                Button { text: passwordDialog.ok ? qsTr("Done") : qsTr("Cancel"); onClicked: passwordDialog.close() }
                 Button {
-                    text: "Змінити"
+                    text: qsTr("Change")
                     highlighted: true
                     enabled: !passwordDialog.busy && current.text.length > 0 && next1.text.length > 0 && next1.text === next2.text
                     onClicked: {
@@ -261,21 +261,21 @@ ScrollView {
         modal: true
         closePolicy: Popup.NoAutoClose
         width: 440
-        title: "Запис відбитка: " + page.fingerName(finger)
+        title: qsTr("Enroll fingerprint: %1").arg(page.fingerName(finger))
         ColumnLayout {
             width: parent.width
             spacing: 16
             Label { text: "\u{F0237}"; font.pixelSize: 64; color: enrollDialog.ok ? theme.accent : theme.foreground; Layout.alignment: Qt.AlignHCenter }
             Label { text: enrollDialog.text; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter; Layout.fillWidth: true; font.pixelSize: 16 }
             Label {
-                text: "Успішних дотиків: " + enrollDialog.passed
+                text: qsTr("Successful touches: %1").arg(enrollDialog.passed)
                 visible: enrollDialog.running
                 color: theme.muted
                 Layout.alignment: Qt.AlignHCenter
             }
             Button {
                 Layout.alignment: Qt.AlignRight
-                text: enrollDialog.running ? "Скасувати" : "Закрити"
+                text: enrollDialog.running ? qsTr("Cancel") : qsTr("Close")
                 onClicked: { if (enrollDialog.running) backend.cancelEnroll(); enrollDialog.close() }
             }
         }
@@ -288,9 +288,9 @@ ScrollView {
         anchors.centerIn: parent
         modal: true
         width: 420
-        title: "Видалити відбиток?"
+        title: qsTr("Delete the fingerprint?")
         standardButtons: Dialog.Yes | Dialog.No
-        Label { width: parent.width; wrapMode: Text.Wrap; text: "«" + page.fingerName(confirmDelete.finger) + "» більше не відкриватиме sudo і екран блокування." }
+        Label { width: parent.width; wrapMode: Text.Wrap; text: qsTr("“%1” will no longer unlock sudo and the lock screen.").arg(page.fingerName(confirmDelete.finger)) }
         onAccepted: backend.deleteFinger(finger)
     }
 }

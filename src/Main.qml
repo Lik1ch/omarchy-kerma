@@ -11,7 +11,7 @@ ApplicationWindow {
     minimumWidth: 820
     minimumHeight: 560
     visible: true
-    title: "Налаштування"
+    title: qsTr("Settings (Kerma)")
     color: theme.background
 
     Material.theme: Material.Dark
@@ -21,17 +21,21 @@ ApplicationWindow {
     font.family: monoFont
     font.pixelSize: 14
 
+    // Arabic, Hebrew, Persian and Urdu read right to left.
+    LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
+    LayoutMirroring.childrenInherit: true
+
     readonly property string monoFont: backend.currentFont() || "monospace"
 
     readonly property var pages: [
-        { id: "keys", title: "Комбінації клавіш", icon: "", source: "qml/KeysPage.qml" },
-        { id: "displays", title: "Монітори", icon: "", source: "qml/DisplaysPage.qml" },
-        { id: "layout", title: "Макет вікон", icon: "\u{F0570}", source: "qml/LayoutPage.qml" },
-        { id: "look", title: "Вигляд", icon: "\u{F03D8}", source: "qml/LookPage.qml" },
-        { id: "input", title: "Клавіатура і миша", icon: "\u{F037D}", source: "qml/InputPage.qml" },
-        { id: "sound", title: "Звук", icon: "", source: "qml/SoundPage.qml" },
-        { id: "security", title: "Безпека", icon: "\u{F0483}", source: "qml/SecurityPage.qml" },
-        { id: "system", title: "Система", icon: "", source: "qml/SystemPage.qml" }
+        { id: "keys", title: qsTr("Key bindings"), icon: "", source: "qml/KeysPage.qml" },
+        { id: "displays", title: qsTr("Displays"), icon: "", source: "qml/DisplaysPage.qml" },
+        { id: "layout", title: qsTr("Window layout"), icon: "\u{F0570}", source: "qml/LayoutPage.qml" },
+        { id: "look", title: qsTr("Appearance"), icon: "\u{F03D8}", source: "qml/LookPage.qml" },
+        { id: "input", title: qsTr("Keyboard and mouse"), icon: "\u{F037D}", source: "qml/InputPage.qml" },
+        { id: "sound", title: qsTr("Sound"), icon: "", source: "qml/SoundPage.qml" },
+        { id: "security", title: qsTr("Security"), icon: "\u{F0483}", source: "qml/SecurityPage.qml" },
+        { id: "system", title: qsTr("System"), icon: "", source: "qml/SystemPage.qml" }
     ]
     property int current: {
         for (let i = 0; i < pages.length; ++i)
@@ -84,7 +88,7 @@ ApplicationWindow {
                 spacing: 4
 
                 Label {
-                    text: "Налаштування"
+                    text: qsTr("Settings")
                     font.pixelSize: 20
                     font.bold: true
                     color: theme.foreground
@@ -136,7 +140,7 @@ ApplicationWindow {
                 Item { Layout.fillHeight: true }
 
                 Label {
-                    text: "F1 — підказка"
+                    text: qsTr("F1 — help")
                     color: theme.muted
                     font.pixelSize: 12
                     Layout.leftMargin: 8
@@ -193,7 +197,7 @@ ApplicationWindow {
         id: help
         anchors.centerIn: parent
         modal: true
-        title: "Клавіші"
+        title: qsTr("Keys")
         standardButtons: Dialog.Close
         width: 480
         GridLayout {
@@ -202,13 +206,13 @@ ApplicationWindow {
             rowSpacing: 8
             Repeater {
                 model: [
-                    ["Alt + 1…8", "Перейти до розділу"],
-                    ["Ctrl + PgUp / PgDn", "Попередній / наступний розділ"],
-                    ["Ctrl + F", "Пошук комбінацій"],
-                    ["Ctrl + N", "Нова комбінація"],
-                    ["Ctrl + R", "Оновити дані"],
-                    ["F1", "Ця підказка"],
-                    ["Ctrl + Q", "Вийти"]
+                    ["Alt + 1…8", qsTr("Go to a page")],
+                    ["Ctrl + PgUp / PgDn", qsTr("Previous / next page")],
+                    ["Ctrl + F", qsTr("Search bindings")],
+                    ["Ctrl + N", qsTr("New binding")],
+                    ["Ctrl + R", qsTr("Refresh")],
+                    ["F1", qsTr("This help")],
+                    ["Ctrl + Q", qsTr("Quit")]
                 ]
                 delegate: Item {
                     required property var modelData

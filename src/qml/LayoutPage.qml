@@ -20,12 +20,12 @@ ScrollView {
     Connections { target: backend; function onChanged() { page.reload() } }
 
     readonly property var layouts: [
-        { id: "dwindle", title: "Плитка", icon: "\u{F0570}",
-          text: "Класичний тайлінг: кожне нове вікно ділить місце з активним навпіл. Вікна ніколи не перекриваються." },
-        { id: "scrolling", title: "Прокрутка", icon: "\uf07e",
-          text: "Кожне нове вікно відкривається новою колонкою праворуч, а стрічка вікон прокручується, як у niri. Розмір вікон не зменшується." },
-        { id: "floating", title: "Вільні вікна, як у Windows", icon: "\uf2d2",
-          text: "Вікна з заголовками відкриваються посередині екрана, їх можна вільно перетягувати й змінювати розмір." }
+        { id: "dwindle", title: qsTr("Tiling"), icon: "\u{F0570}",
+          text: qsTr("Classic tiling: each new window splits the space of the active one in half. Windows never overlap.") },
+        { id: "scrolling", title: qsTr("Scrolling"), icon: "\uf07e",
+          text: qsTr("Each new window opens as a new column on the right, and the strip of windows scrolls, like in niri. Windows never shrink.") },
+        { id: "floating", title: qsTr("Free windows, like Windows"), icon: "\uf2d2",
+          text: qsTr("Windows with title bars open in the middle of the screen and can be dragged and resized freely.") }
     ]
     function titleOf(id) {
         for (const l of layouts) if (l.id === id) return l.title
@@ -39,8 +39,8 @@ ScrollView {
 
         Item { height: 28 }
         PageHeader {
-            title: "Макет вікон"
-            subtitle: "Як Hyprland розставляє вікна. Оберіть один стиль для всіх робочих просторів."
+            title: qsTr("Window layout")
+            subtitle: qsTr("How Hyprland arranges windows. Pick one style for every workspace.")
         }
 
         Repeater {
@@ -77,28 +77,28 @@ ScrollView {
         }
 
         Section {
-            title: "Робочі простори з власним макетом"
+            title: qsTr("Workspaces with their own layout")
             visible: page.overrides.length > 0
             Label {
                 Layout.fillWidth: true
                 Layout.topMargin: 8
                 wrapMode: Text.Wrap
                 color: theme.muted
-                text: "Ці робочі простори не слідують загальному вибору (їм змінили макет клавішею Super + L)."
+                text: qsTr("These workspaces don't follow the common choice (their layout was changed with Super + L).")
             }
             Repeater {
                 model: page.overrides
                 delegate: SettingRow {
                     required property var modelData
-                    label: "Робочий простір " + modelData.workspace
+                    label: qsTr("Workspace %1").arg(modelData.workspace)
                     hint: page.titleOf(modelData.mode)
-                    Button { text: "Як усі"; onClicked: backend.clearWorkspaceOverride(modelData.workspace) }
+                    Button { text: qsTr("Like the rest"); onClicked: backend.clearWorkspaceOverride(modelData.workspace) }
                 }
             }
             SettingRow {
-                label: "Усім — загальний макет"
+                label: qsTr("Common layout for all")
                 Button {
-                    text: "Застосувати"
+                    text: qsTr("Apply")
                     highlighted: true
                     onClicked: backend.setWindowLayout(page.current, true)
                 }
@@ -106,20 +106,20 @@ ScrollView {
         }
 
         Section {
-            title: "Перемикання"
+            title: qsTr("Switching")
             Label {
                 Layout.fillWidth: true
                 Layout.topMargin: 10
                 wrapMode: Text.Wrap
                 color: theme.foreground
-                text: "Super + L перемикає поточний робочий простір між позначеними макетами (Super + Alt + L — у зворотному порядку)."
+                text: qsTr("Super + L switches the current workspace between the checked layouts (Super + Alt + L goes the other way).")
             }
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 color: theme.muted
                 font.pixelSize: 12
-                text: page.cycle.length < 2 ? "Позначено менше двох — перемикання вимкнено." : "Зараз: " + page.cycle.map(m => page.titleOf(m)).join(" ↔ ")
+                text: page.cycle.length < 2 ? qsTr("Fewer than two checked — switching is off.") : qsTr("Now: %1").arg(page.cycle.map(m => page.titleOf(m)).join(" ↔ "))
             }
             Flow {
                 Layout.fillWidth: true
@@ -143,30 +143,30 @@ ScrollView {
         }
 
         Section {
-            title: "Плитка"
+            title: qsTr("Tiling")
             visible: page.current === "dwindle"
-            OptionSwitch { label: "Зберігати напрям поділу"; option: "dwindle:preserve_split"; hint: "Поділ не змінюється, коли вікно змінює розмір." }
+            OptionSwitch { label: qsTr("Keep the split direction"); option: "dwindle:preserve_split"; hint: qsTr("The split stays the same when a window is resized.") }
             SettingRow {
-                label: "Куди ставити нове вікно"
+                label: qsTr("Where new windows go")
                 overridden: { backend.revision; return backend.isOverridden("dwindle:force_split") }
                 onReset: backend.resetOption("dwindle:force_split")
                 ComboBox {
                     Layout.preferredWidth: 240
-                    model: ["За курсором миші", "Ліворуч / згори", "Праворуч / знизу"]
+                    model: [qsTr("Follow the mouse"), qsTr("Left / top"), qsTr("Right / bottom")]
                     currentIndex: { backend.revision; return backend.option("dwindle:force_split") }
                     onActivated: backend.setOption("dwindle:force_split", currentIndex)
                 }
             }
-            OptionSwitch { label: "Розумний поділ"; option: "dwindle:smart_split"; hint: "Напрям поділу залежить від того, в яку частину вікна вказує курсор." }
-            OptionSlider { label: "Пропорція поділу"; option: "dwindle:default_split_ratio"; from: 0.3; to: 1.7; step: 0.05; decimals: 2; hint: "1 — навпіл." }
+            OptionSwitch { label: qsTr("Smart split"); option: "dwindle:smart_split"; hint: qsTr("The split direction depends on which part of the window the pointer is over.") }
+            OptionSlider { label: qsTr("Split ratio"); option: "dwindle:default_split_ratio"; from: 0.3; to: 1.7; step: 0.05; decimals: 2; hint: qsTr("1 is half and half.") }
         }
 
         Section {
-            title: "Прокрутка"
+            title: qsTr("Scrolling")
             visible: page.current === "scrolling"
-            OptionSlider { label: "Ширина колонки"; option: "scrolling:column_width"; from: 0.2; to: 1; step: 0.01; decimals: 2; hint: "Частка ширини екрана для нового вікна." }
-            OptionSwitch { label: "Одне вікно — на весь екран"; option: "scrolling:fullscreen_on_one_column" }
-            OptionSwitch { label: "Прокручувати до активного вікна"; option: "scrolling:follow_focus" }
+            OptionSlider { label: qsTr("Column width"); option: "scrolling:column_width"; from: 0.2; to: 1; step: 0.01; decimals: 2; hint: qsTr("Share of the screen width for a new window.") }
+            OptionSwitch { label: qsTr("A single window fills the screen"); option: "scrolling:fullscreen_on_one_column" }
+            OptionSwitch { label: qsTr("Scroll to the focused window"); option: "scrolling:follow_focus" }
         }
         Item { height: 28 }
     }

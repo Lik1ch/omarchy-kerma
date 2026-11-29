@@ -1,5 +1,7 @@
 #include "keys.h"
 
+#include "i18n.h"
+
 #include <QHash>
 #include <QRegularExpression>
 #include <QStringList>
@@ -54,19 +56,19 @@ const QHash<int, QString> &byQtKey() {
 const QHash<QString, QString> &prettyNames() {
     static const QHash<QString, QString> map = {
         {"SUPER", "Super"}, {"SHIFT", "Shift"}, {"CTRL", "Ctrl"}, {"CONTROL", "Ctrl"}, {"ALT", "Alt"},
-        {"RETURN", "Enter"}, {"SPACE", "Пробіл"}, {"ESCAPE", "Esc"}, {"BACKSPACE", "Backspace"},
+        {"RETURN", "Enter"}, {"SPACE", "Space"}, {"ESCAPE", "Esc"}, {"BACKSPACE", "Backspace"},
         {"TAB", "Tab"}, {"DELETE", "Delete"}, {"INSERT", "Insert"}, {"HOME", "Home"}, {"END", "End"},
         {"PRIOR", "PgUp"}, {"NEXT", "PgDn"}, {"LEFT", "←"}, {"RIGHT", "→"}, {"UP", "↑"}, {"DOWN", "↓"},
         {"MINUS", "-"}, {"EQUAL", "="}, {"COMMA", ","}, {"PERIOD", "."}, {"SLASH", "/"},
         {"BACKSLASH", "\\"}, {"SEMICOLON", ";"}, {"APOSTROPHE", "'"}, {"GRAVE", "`"},
         {"BRACKETLEFT", "["}, {"BRACKETRIGHT", "]"}, {"PRINT", "PrtSc"},
-        {"XF86AUDIORAISEVOLUME", "Гучніше"}, {"XF86AUDIOLOWERVOLUME", "Тихіше"},
-        {"XF86AUDIOMUTE", "Без звуку"}, {"XF86AUDIOMICMUTE", "Мікрофон"}, {"XF86AUDIOPLAY", "Відтворення"},
-        {"XF86AUDIOPAUSE", "Пауза"}, {"XF86AUDIONEXT", "Наступний"}, {"XF86AUDIOPREV", "Попередній"},
-        {"XF86MONBRIGHTNESSUP", "Яскравіше"}, {"XF86MONBRIGHTNESSDOWN", "Темніше"},
-        {"XF86CALCULATOR", "Калькулятор"}, {"MOUSE:272", "Ліва кнопка миші"},
-        {"MOUSE:273", "Права кнопка миші"}, {"MOUSE:274", "Середня кнопка миші"},
-        {"MOUSE_DOWN", "Коліщатко вниз"}, {"MOUSE_UP", "Коліщатко вгору"},
+        {"XF86AUDIORAISEVOLUME", "Volume up"}, {"XF86AUDIOLOWERVOLUME", "Volume down"},
+        {"XF86AUDIOMUTE", "Mute"}, {"XF86AUDIOMICMUTE", "Microphone"}, {"XF86AUDIOPLAY", "Play"},
+        {"XF86AUDIOPAUSE", "Pause"}, {"XF86AUDIONEXT", "Next"}, {"XF86AUDIOPREV", "Previous"},
+        {"XF86MONBRIGHTNESSUP", "Brightness up"}, {"XF86MONBRIGHTNESSDOWN", "Brightness down"},
+        {"XF86CALCULATOR", "Calculator"}, {"MOUSE:272", "Left mouse button"},
+        {"MOUSE:273", "Right mouse button"}, {"MOUSE:274", "Middle mouse button"},
+        {"MOUSE_DOWN", "Wheel down"}, {"MOUSE_UP", "Wheel up"},
     };
     return map;
 }
@@ -151,14 +153,14 @@ QString pretty(const QString &keys) {
     }();
     const QString n = normalize(keys);
     if (n.startsWith("switch:on:", Qt::CaseInsensitive))
-        return "Перемикач «" + n.mid(10) + "»: увімкнено";
+        return T("Switch “%1”: on").arg(n.mid(10));
     if (n.startsWith("switch:off:", Qt::CaseInsensitive))
-        return "Перемикач «" + n.mid(11) + "»: вимкнено";
+        return T("Switch “%1”: off").arg(n.mid(11));
     QStringList out;
     for (const QString &part : n.split(" + ", Qt::SkipEmptyParts)) {
         QString upper = part.toUpper();
         if (codes.contains(upper)) upper = codes.value(upper);
-        out << prettyNames().value(upper, upper.length() == 1 ? upper : part);
+        out << (prettyNames().contains(upper) ? Tr(prettyNames().value(upper)) : upper.length() == 1 ? upper : part);
     }
     return out.join(" + ");
 }

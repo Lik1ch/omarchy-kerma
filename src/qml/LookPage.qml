@@ -18,15 +18,15 @@ ScrollView {
 
         Item { height: 28 }
         PageHeader {
-            title: "Вигляд"
-            subtitle: "Тема, шрифт, шпалери і поведінка вікон. Повзунки показують зміну одразу, а зберігають, коли ви їх відпускаєте."
+            title: qsTr("Appearance")
+            subtitle: qsTr("Theme, font, wallpaper and window behavior. Sliders show the change at once and save it when you let go.")
         }
 
         Section {
-            title: "Тема"
+            title: qsTr("Theme")
             SettingRow {
-                label: "Тема Omarchy"
-                hint: "Кольори всього робочого столу, терміналів і програм."
+                label: qsTr("Omarchy theme")
+                hint: qsTr("Colors of the whole desktop, terminals and apps.")
                 ComboBox {
                     id: themeBox
                     Layout.preferredWidth: 260
@@ -36,8 +36,8 @@ ScrollView {
                 }
             }
             SettingRow {
-                label: "Шрифт"
-                hint: "Моноширинний шрифт системи."
+                label: qsTr("Font")
+                hint: qsTr("The system monospace font.")
                 ComboBox {
                     Layout.preferredWidth: 260
                     model: page.fontList
@@ -46,36 +46,36 @@ ScrollView {
                 }
             }
             SettingRow {
-                label: "Шпалери"
-                Button { text: "Наступні"; onClicked: backend.nextBackground() }
-                Button { text: "Вибрати…"; onClicked: backend.openBackgroundSwitcher() }
+                label: qsTr("Wallpaper")
+                Button { text: qsTr("Next"); onClicked: backend.nextBackground() }
+                Button { text: qsTr("Choose…"); onClicked: backend.openBackgroundSwitcher() }
             }
         }
 
         Section {
-            title: "Вікна"
-            OptionSlider { label: "Відступ між вікнами"; option: "general:gaps_in"; to: 30; suffix: " px" }
-            OptionSlider { label: "Відступ від країв екрана"; option: "general:gaps_out"; to: 60; suffix: " px" }
-            OptionSlider { label: "Товщина рамки"; option: "general:border_size"; to: 10; suffix: " px" }
-            OptionSlider { label: "Заокруглення кутів"; option: "decoration:rounding"; to: 30; suffix: " px" }
+            title: qsTr("Windows")
+            OptionSlider { label: qsTr("Gap between windows"); option: "general:gaps_in"; to: 30; suffix: " px" }
+            OptionSlider { label: qsTr("Gap at the screen edges"); option: "general:gaps_out"; to: 60; suffix: " px" }
+            OptionSlider { label: qsTr("Border width"); option: "general:border_size"; to: 10; suffix: " px" }
+            OptionSlider { label: qsTr("Corner rounding"); option: "decoration:rounding"; to: 30; suffix: " px" }
         }
 
         Section {
-            title: "Прозорість і ефекти"
-            OptionSlider { label: "Непрозорість активного вікна"; option: "decoration:active_opacity"; from: 0.5; to: 1; step: 0.01; decimals: 2 }
-            OptionSlider { label: "Непрозорість неактивних вікон"; option: "decoration:inactive_opacity"; from: 0.5; to: 1; step: 0.01; decimals: 2 }
-            OptionSwitch { label: "Затемнювати неактивні вікна"; option: "decoration:dim_inactive" }
-            OptionSlider { label: "Сила затемнення"; option: "decoration:dim_strength"; from: 0; to: 0.6; step: 0.01; decimals: 2 }
-            OptionSwitch { label: "Розмиття за прозорими вікнами"; option: "decoration:blur:enabled" }
-            OptionSwitch { label: "Тіні"; option: "decoration:shadow:enabled" }
-            OptionSwitch { label: "Анімації"; option: "animations:enabled"; hint: "Вимкніть на слабкій відеокарті." }
+            title: qsTr("Transparency and effects")
+            OptionSlider { label: qsTr("Opacity of the focused window"); option: "decoration:active_opacity"; from: 0.5; to: 1; step: 0.01; decimals: 2 }
+            OptionSlider { label: qsTr("Opacity of other windows"); option: "decoration:inactive_opacity"; from: 0.5; to: 1; step: 0.01; decimals: 2 }
+            OptionSwitch { label: qsTr("Dim unfocused windows"); option: "decoration:dim_inactive" }
+            OptionSlider { label: qsTr("Dimming strength"); option: "decoration:dim_strength"; from: 0; to: 0.6; step: 0.01; decimals: 2 }
+            OptionSwitch { label: qsTr("Blur behind transparent windows"); option: "decoration:blur:enabled" }
+            OptionSwitch { label: qsTr("Shadows"); option: "decoration:shadow:enabled" }
+            OptionSwitch { label: qsTr("Animations"); option: "animations:enabled"; hint: qsTr("Turn off on a slow graphics card.") }
         }
 
         Section {
-            title: "Поведінка"
-            OptionSwitch { label: "Фокус слідує за мишею"; option: "input:follow_mouse"; onValue: 1; offValue: 0; hint: "Вікно під курсором стає активним." }
-            OptionSwitch { label: "Ховати курсор під час набору"; option: "cursor:hide_on_key_press" }
-            OptionSwitch { label: "Перехід на попередній робочий простір повторним натисканням"; option: "binds:workspace_back_and_forth" }
+            title: qsTr("Behavior")
+            OptionSwitch { label: qsTr("Focus follows the mouse"); option: "input:follow_mouse"; onValue: 1; offValue: 0; hint: qsTr("The window under the pointer becomes focused.") }
+            OptionSwitch { label: qsTr("Hide the pointer while typing"); option: "cursor:hide_on_key_press" }
+            OptionSwitch { label: qsTr("Pressing a workspace key again goes back to the previous workspace"); option: "binds:workspace_back_and_forth" }
         }
         Item { height: 28 }
     }

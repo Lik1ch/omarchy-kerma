@@ -13,6 +13,7 @@
 
 #include "backend.h"
 #include "theme.h"
+#include "translator.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -27,7 +28,10 @@
 // Commands that need no window, for scripts and agents. Each exits 0 or 1
 // and writes errors to stderr.
 static int runCommand(const QStringList &args) {
+    Translator translator;
+    QCoreApplication::installTranslator(&translator);
     Backend backend;
+    backend.setUiLanguage(translator.language());
     int failures = 0;
     QObject::connect(&backend, &Backend::notice, [&](const QString &text, bool error) {
         std::fprintf(error ? stderr : stdout, "%s\n", qPrintable(text));
@@ -65,14 +69,14 @@ static int runCommand(const QStringList &args) {
         return failures ? 1 : 0;
     }
     std::fprintf(stderr,
-                 "Використання:\n"
-                 "  kerma                       відкрити налаштування\n"
-                 "  kerma <розділ>              keys, displays, look, input, sound, system\n"
-                 "  kerma get <параметр>        напр. general:gaps_in\n"
-                 "  kerma set <параметр> <знач> зберегти значення параметра Hyprland\n"
-                 "  kerma reset <параметр>      повернути значення з ваших файлів\n"
-                 "  kerma bindings              усі комбінації клавіш у JSON\n"
-                 "  kerma layout-cycle [макети] між чим перемикає Super + L (dwindle scrolling floating)\n");
+                 "Usage:\n"
+                 "  kerma                        open the settings\n"
+                 "  kerma <page>                 keys, displays, layout, look, input, sound, security, system\n"
+                 "  kerma get <option>           e.g. general:gaps_in\n"
+                 "  kerma set <option> <value>   save a Hyprland option\n"
+                 "  kerma reset <option>         hand the value back to your own files\n"
+                 "  kerma bindings               every key binding as JSON\n"
+                 "  kerma layout-cycle [layouts] what Super + L cycles (dwindle scrolling floating)\n");
     return 1;
 }
 
@@ -114,23 +118,33 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("kerma");
-    app.setApplicationDisplayName("Налаштування");
+    app.setApplicationDisplayName("Kerma");
     app.setApplicationVersion("0.2.0");
 
     // Matches the window to kerma.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon.
     app.setDesktopFileName("kerma");
     app.setWindowIcon(QIcon::fromTheme("kerma"));
-    QLocale::setDefault(QLocale(QLocale::Ukrainian, QLocale::Ukraine));
 
     // Dense Material controls fit a settings list better than the touch sizes.
     qputenv("QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense");
     QQuickStyle::setStyle("Material");
 
+    // Installed before anything is translated, and every qsTr() binding is
+    // re-evaluated when the language changes.
+    Translator translator;
+    app.installTranslator(&translator);
+
     Theme theme;
     Backend backend;
+    backend.setUiLanguage(translator.language());
 
     QQmlApplicationEngine engine;
+    QObject::connect(&translator, &Translator::changed, &engine, [&] {
+        backend.setUiLanguage(translator.language());
+        engine.retranslate();
+    });
+    engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
     const QStringList args = app.arguments();

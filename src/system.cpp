@@ -3,9 +3,11 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QRegularExpression>
 #include <QStandardPaths>
 
+#include "i18n.h"
 #include "proc.h"
 
 static QStringList lines(const QString &text) {
@@ -18,21 +20,31 @@ static QStringList lines(const QString &text) {
 
 // ---- Keyboard layouts --------------------------------------------------------
 
+// Layouts are named in their own language ("Deutsch", "Українська"), which
+// reads right whatever language the app is in.
 QVariantList Backend::knownLayouts() const {
     static const QList<QPair<QString, QString>> known = {
-        {"ua", "Українська"}, {"us", "Англійська (США)"}, {"gb", "Англійська (Велика Британія)"},
-        {"pl", "Польська"}, {"de", "Німецька"}, {"fr", "Французька"}, {"es", "Іспанська"},
-        {"it", "Італійська"}, {"pt", "Португальська"}, {"cz", "Чеська"}, {"sk", "Словацька"},
-        {"hu", "Угорська"}, {"ro", "Румунська"}, {"bg", "Болгарська"}, {"by", "Білоруська"},
-        {"ru", "Російська"}, {"lt", "Литовська"}, {"lv", "Латиська"}, {"ee", "Естонська"},
-        {"fi", "Фінська"}, {"se", "Шведська"}, {"no", "Норвезька"}, {"dk", "Данська"},
-        {"nl", "Нідерландська"}, {"tr", "Турецька"}, {"ge", "Грузинська"}, {"am", "Вірменська"},
-        {"il", "Іврит"}, {"ara", "Арабська"}, {"gr", "Грецька"}, {"jp", "Японська"},
-        {"kr", "Корейська"}, {"cn", "Китайська"}, {"kz", "Казахська"},
+        {"us", "en_US"}, {"gb", "en_GB"}, {"ua", "uk"}, {"pl", "pl"}, {"de", "de"}, {"fr", "fr"},
+        {"es", "es"}, {"latam", "es_MX"}, {"it", "it"}, {"pt", "pt_PT"}, {"br", "pt_BR"}, {"cz", "cs"},
+        {"sk", "sk"}, {"hu", "hu"}, {"ro", "ro"}, {"bg", "bg"}, {"by", "be"}, {"ru", "ru"},
+        {"lt", "lt"}, {"lv", "lv"}, {"ee", "et"}, {"fi", "fi"}, {"se", "sv"}, {"no", "nb"},
+        {"dk", "da"}, {"is", "is"}, {"nl", "nl"}, {"tr", "tr"}, {"gr", "el"}, {"hr", "hr"},
+        {"rs", "sr"}, {"si", "sl"}, {"ie", "ga"}, {"ge", "ka"}, {"am", "hy"}, {"az", "az"},
+        {"kz", "kk"}, {"uz", "uz"}, {"il", "he"}, {"ara", "ar"}, {"ir", "fa"}, {"pk", "ur"},
+        {"in", "hi"}, {"bd", "bn"}, {"lk", "si"}, {"th", "th"}, {"vn", "vi"}, {"id", "id"},
+        {"my", "ms"}, {"ph", "fil"}, {"ke", "sw"}, {"jp", "ja"}, {"kr", "ko"}, {"cn", "zh_CN"},
+        {"tw", "zh_TW"},
     };
     QVariantList list;
-    for (const auto &[code, name] : known)
-        list << QVariantMap{{"code", code}, {"name", name}};
+    for (const auto &[code, locale] : known) {
+        const QLocale l(locale);
+        QString name = l.nativeLanguageName();
+        if (code == "us" || code == "gb" || code == "br" || code == "latam" || code == "tw")
+            name += " (" + l.nativeTerritoryName() + ")";
+        if (!name.isEmpty())
+            name[0] = name[0].toUpper();
+        list << QVariantMap{{"code", code}, {"name", name.isEmpty() ? code : name}};
+    }
     return list;
 }
 
@@ -76,7 +88,7 @@ bool Backend::setLayouts(const QVariantList &layouts) {
         variants << variant;
     }
     if (codes.isEmpty()) {
-        emit notice("Потрібна хоча б одна розкладка.", true);
+        emit notice(T("At least one layout is needed."), true);
         return false;
     }
     // Omarchy reads the layouts from this file (default/hypr/keyboard.lua),
@@ -88,7 +100,7 @@ bool Backend::setLayouts(const QVariantList &layouts) {
         return false;
     }
     hyprctl({"reload", "config-only"});
-    emit notice("Розкладки збережено", false);
+    emit notice(T("Layouts saved"), false);
     bump();
     return true;
 }
@@ -116,14 +128,14 @@ QStringList Backend::themes() const { return lines(runProc("omarchy", {"theme", 
 QString Backend::currentTheme() const { return runProc("omarchy", {"theme", "current"}).out.trimmed(); }
 
 void Backend::setTheme(const QString &name) {
-    runAsync("omarchy", {"theme", "set", name}, QStringLiteral("Тему «%1» застосовано").arg(name));
+    runAsync("omarchy", {"theme", "set", name}, T("Theme “%1” applied").arg(name));
 }
 
 QStringList Backend::fonts() const { return lines(runProc("omarchy", {"font", "list"}).out); }
 QString Backend::currentFont() const { return runProc("omarchy", {"font", "current"}).out.trimmed(); }
 
 void Backend::setFont(const QString &name) {
-    runAsync("omarchy", {"font", "set", name}, QStringLiteral("Шрифт «%1» застосовано").arg(name));
+    runAsync("omarchy", {"font", "set", name}, T("Font “%1” applied").arg(name));
 }
 
 void Backend::nextBackground() { runAsync("omarchy", {"theme", "bg", "next"}, {}); }
@@ -136,23 +148,23 @@ bool Backend::nightlight() const {
 
 void Backend::setNightlight(bool on) {
     if (on != nightlight())
-        runAsync("omarchy", {"toggle", "nightlight"}, on ? "Нічне світло увімкнено" : "Нічне світло вимкнено");
+        runAsync("omarchy", {"toggle", "nightlight"}, on ? T("Night light on") : T("Night light off"));
 }
 
 QVariantList Backend::powerProfiles() const {
     QVariantList list;
     static const QHash<QString, QString> names = {
-        {"power-saver", "Енергозбереження"}, {"balanced", "Збалансований"}, {"performance", "Продуктивність"}};
+        {"power-saver", "Power saver"}, {"balanced", "Balanced"}, {"performance", "Performance"}};
     for (const QString &line : lines(runProc("omarchy", {"powerprofiles", "list", "--active-state"}).out)) {
         const QStringList f = line.split('\t');
-        list << QVariantMap{{"name", f.value(0)}, {"title", names.value(f.value(0), f.value(0))},
+        list << QVariantMap{{"name", f.value(0)}, {"title", names.contains(f.value(0)) ? Tr(names.value(f.value(0))) : f.value(0)},
                             {"active", f.value(1) == "1"}};
     }
     return list;
 }
 
 void Backend::setPowerProfile(const QString &name) {
-    runAsync("omarchy", {"powerprofiles", "set", "autodetect", name}, "Профіль живлення змінено");
+    runAsync("omarchy", {"powerprofiles", "set", "autodetect", name}, T("Power profile changed"));
 }
 
 int Backend::idleSetting(const QString &key) const {
@@ -173,7 +185,7 @@ bool Backend::setIdleSetting(const QString &key, int seconds) {
     const ProcResult r = runProc("jq", {"--argjson", "v", QString::number(seconds), ".idle." + key + " = $v", path});
     QString error;
     if (!r.ok || r.out.trimmed().isEmpty()) {
-        emit notice(QStringLiteral("Не вдалося змінити shell.json:\n%1").arg(r.err.trimmed()), true);
+        emit notice(T("Could not change shell.json:\n%1").arg(r.err.trimmed()), true);
         return false;
     }
     if (!writeFileAtomically(path, r.out.toUtf8(), &error)) {
@@ -197,7 +209,7 @@ QVariantList Backend::languages() const {
 QString Backend::currentLanguage() const { return runProc("omarchy", {"language"}).out.trimmed(); }
 
 void Backend::setLanguage(const QString &code) {
-    runAsync("omarchy", {"language", code}, "Мову Omarchy змінено");
+    runAsync("omarchy", {"language", code}, T("Omarchy language changed"));
 }
 
 QString Backend::workspaceLayout() const {
@@ -205,7 +217,7 @@ QString Backend::workspaceLayout() const {
 }
 
 void Backend::setWorkspaceLayout(const QString &layout) {
-    runAsync("omarchy", {"hyprland", "workspace", "layout", "default", layout}, "Типовий макет вікон змінено");
+    runAsync("omarchy", {"hyprland", "workspace", "layout", "default", layout}, T("Default window layout changed"));
 }
 
 void Backend::runUpdate() { runInTerminal("update"); }
@@ -226,7 +238,7 @@ QString Backend::systemInfo() const {
     const QString version = runProc("omarchy", {"version"}).out.trimmed();
     QString kernel = runProc("uname", {"-r"}).out.trimmed();
     QString host = runProc("uname", {"-n"}).out.trimmed();
-    return QStringLiteral("Omarchy %1 · ядро %2 · %3").arg(version, kernel, host);
+    return T("Omarchy %1 · kernel %2 · %3").arg(version, kernel, host);
 }
 
 // ---- Sound -------------------------------------------------------------------

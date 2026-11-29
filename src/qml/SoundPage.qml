@@ -23,15 +23,15 @@ ScrollView {
             delegate: SettingRow {
                 required property var modelData
                 label: modelData.title
-                hint: modelData.default ? "Використовується зараз" : ""
+                hint: modelData.default ? qsTr("In use now") : ""
                 RadioButton {
                     checked: modelData.default
                     onClicked: backend.setDefaultAudio(list.kind, modelData.name)
-                    ToolTip.visible: hovered; ToolTip.text: "Використовувати"
+                    ToolTip.visible: hovered; ToolTip.text: qsTr("Use")
                 }
                 ToolButton {
                     text: modelData.mute ? "" : ""
-                    ToolTip.visible: hovered; ToolTip.text: modelData.mute ? "Увімкнути звук" : "Вимкнути звук"
+                    ToolTip.visible: hovered; ToolTip.text: modelData.mute ? qsTr("Unmute") : qsTr("Mute")
                     onClicked: backend.setAudioMute(list.kind, modelData.name, !modelData.mute)
                 }
                 Slider {
@@ -46,7 +46,7 @@ ScrollView {
         }
         Label {
             visible: list.devices.length === 0
-            text: "Пристроїв не знайдено"
+            text: qsTr("No devices found")
             color: theme.muted
             Layout.margins: 12
         }
@@ -57,9 +57,9 @@ ScrollView {
         x: 28
         spacing: 4
         Item { height: 28 }
-        PageHeader { title: "Звук" }
-        DeviceList { title: "Виведення"; kind: "sink"; devices: page.sinks }
-        DeviceList { title: "Введення (мікрофони)"; kind: "source"; devices: page.sources }
+        PageHeader { title: qsTr("Sound") }
+        DeviceList { title: qsTr("Output"); kind: "sink"; devices: page.sinks }
+        DeviceList { title: qsTr("Input (microphones)"); kind: "source"; devices: page.sources }
         Item { height: 28 }
     }
 }

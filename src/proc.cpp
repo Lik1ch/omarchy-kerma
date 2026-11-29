@@ -1,5 +1,7 @@
 #include "proc.h"
 
+#include "i18n.h"
+
 #include <QProcess>
 
 ProcResult runProc(const QString &program, const QStringList &args, int timeoutMs, const QByteArray &input) {
@@ -7,7 +9,7 @@ ProcResult runProc(const QString &program, const QStringList &args, int timeoutM
     QProcess process;
     process.start(program, args);
     if (!process.waitForStarted(3000)) {
-        result.err = QStringLiteral("Не вдалося запустити %1").arg(program);
+        result.err = T("Could not start %1").arg(program);
         return result;
     }
     if (!input.isEmpty())
@@ -16,7 +18,7 @@ ProcResult runProc(const QString &program, const QStringList &args, int timeoutM
     if (!process.waitForFinished(timeoutMs)) {
         process.kill();
         process.waitForFinished(1000);
-        result.err = QStringLiteral("%1 не відповідає").arg(program);
+        result.err = T("%1 is not responding").arg(program);
         return result;
     }
     result.code = process.exitCode();

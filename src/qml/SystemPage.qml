@@ -10,8 +10,8 @@ ScrollView {
 
     readonly property var langs: backend.languages()
     readonly property var idleChoices: [
-        [60, "1 хв"], [120, "2 хв"], [300, "5 хв"], [600, "10 хв"], [900, "15 хв"],
-        [1800, "30 хв"], [3600, "1 год"], [0, "Ніколи"]
+        [60, qsTr("1 min")], [120, qsTr("2 min")], [300, qsTr("5 min")], [600, qsTr("10 min")], [900, qsTr("15 min")],
+        [1800, qsTr("30 min")], [3600, qsTr("1 hour")], [0, qsTr("Never")]
     ]
     function idleIndex(seconds) {
         for (let i = 0; i < idleChoices.length; ++i) if (idleChoices[i][0] === seconds) return i
@@ -24,12 +24,12 @@ ScrollView {
         spacing: 4
 
         Item { height: 28 }
-        PageHeader { title: "Система"; subtitle: backend.systemInfo() }
+        PageHeader { title: qsTr("System"); subtitle: backend.systemInfo() }
 
         Section {
-            title: "Живлення"
+            title: qsTr("Power")
             SettingRow {
-                label: "Профіль живлення"
+                label: qsTr("Power profile")
                 ComboBox {
                     id: profileBox
                     Layout.preferredWidth: 220
@@ -40,7 +40,7 @@ ScrollView {
                 }
             }
             SettingRow {
-                label: "Заставка після"
+                label: qsTr("Screensaver after")
                 ComboBox {
                     Layout.preferredWidth: 160
                     model: page.idleChoices.map(c => c[1])
@@ -49,7 +49,7 @@ ScrollView {
                 }
             }
             SettingRow {
-                label: "Блокування після"
+                label: qsTr("Lock after")
                 ComboBox {
                     Layout.preferredWidth: 160
                     model: page.idleChoices.map(c => c[1])
@@ -58,38 +58,53 @@ ScrollView {
                 }
             }
             SettingRow {
-                label: "Не засинати"
-                hint: "Тимчасово тримати екран увімкненим."
-                Button { text: "Перемкнути"; onClicked: backend.omarchyToggle("idle") }
+                label: qsTr("Stay awake")
+                hint: qsTr("Keep the screen on for now.")
+                Button { text: qsTr("Toggle"); onClicked: backend.omarchyToggle("idle") }
             }
         }
 
         Section {
-            title: "Екран"
+            title: qsTr("Screen")
             SettingRow {
-                label: "Нічне світло"
-                hint: "Тепліші кольори, менше синього."
+                label: qsTr("Night light")
+                hint: qsTr("Warmer colors, less blue.")
                 Switch {
                     checked: { backend.revision; return backend.nightlight() }
                     onToggled: backend.setNightlight(checked)
                 }
             }
             SettingRow {
-                label: "Не турбувати"
-                hint: "Приховати сповіщення."
-                Button { text: "Перемкнути"; onClicked: backend.omarchyToggle("dnd") }
+                label: qsTr("Do not disturb")
+                hint: qsTr("Hide notifications.")
+                Button { text: qsTr("Toggle"); onClicked: backend.omarchyToggle("dnd") }
             }
             SettingRow {
-                label: "Панель (бар)"
-                Button { text: "Показати / сховати"; onClicked: backend.omarchyToggle("bar") }
+                label: qsTr("Bar")
+                Button { text: qsTr("Show / hide"); onClicked: backend.omarchyToggle("bar") }
             }
         }
 
         Section {
-            title: "Мова"
+            title: qsTr("Language")
             SettingRow {
-                label: "Мова Omarchy"
-                hint: "Мова меню, панелі та сповіщень."
+                label: qsTr("Language of this app")
+                hint: qsTr("Follows the Omarchy language unless you pick another one here.")
+                ComboBox {
+                    Layout.preferredWidth: 260
+                    model: [qsTr("Same as Omarchy")].concat(page.langs.map(l => l.name))
+                    currentIndex: {
+                        const code = translator.override
+                        if (!code) return 0
+                        for (let i = 0; i < page.langs.length; ++i) if (page.langs[i].code === code) return i + 1
+                        return 0
+                    }
+                    onActivated: translator.setOverride(currentIndex === 0 ? "" : page.langs[currentIndex - 1].code)
+                }
+            }
+            SettingRow {
+                label: qsTr("Omarchy language")
+                hint: qsTr("The language of menus, the bar and notifications.")
                 ComboBox {
                     Layout.preferredWidth: 260
                     model: page.langs.map(l => l.name)
@@ -105,16 +120,16 @@ ScrollView {
         }
 
         Section {
-            title: "Оновлення і файли"
+            title: qsTr("Updates and files")
             SettingRow {
-                label: "Оновити Omarchy"
-                hint: "Відкриє термінал з оновленням системи."
-                Button { text: "Оновити"; onClicked: backend.runUpdate() }
+                label: qsTr("Update Omarchy")
+                hint: qsTr("Opens a terminal that updates the system.")
+                Button { text: qsTr("Update"); onClicked: backend.runUpdate() }
             }
             SettingRow {
-                label: "Файл налаштувань «Керми»"
+                label: qsTr("Kerma's settings file")
                 hint: backend.luaPath
-                Button { text: "Відкрити"; onClicked: backend.openFile(backend.luaPath) }
+                Button { text: qsTr("Open"); onClicked: backend.openFile(backend.luaPath) }
             }
         }
         Item { height: 28 }

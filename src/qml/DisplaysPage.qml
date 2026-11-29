@@ -65,8 +65,8 @@ Item {
         spacing: 12
 
         PageHeader {
-            title: "Монітори"
-            subtitle: "Перетягніть монітори, щоб розташувати їх. Налаштування запам'ятовуються для кожного монітора, хоч у який порт його ввімкнено."
+            title: qsTr("Displays")
+            subtitle: qsTr("Drag the displays to arrange them. Settings are remembered for each display, whichever port it is plugged into.")
         }
 
         // The arrangement.
@@ -155,7 +155,7 @@ Item {
                         delegate: Button {
                             required property var modelData
                             required property int index
-                            text: modelData.name + (modelData.disabled ? " (вимкнено)" : "")
+                            text: modelData.disabled ? qsTr("%1 (off)").arg(modelData.name) : modelData.name
                             checkable: true
                             checked: page.selected === index
                             highlighted: checked
@@ -168,30 +168,30 @@ Item {
                     title: (page.cur.make ? page.cur.make + " " : "") + (page.cur.model || page.cur.name || "")
 
                     SettingRow {
-                        label: "Увімкнено"
+                        label: qsTr("On")
                         Switch {
                             checked: !page.cur.disabled
                             onToggled: page.update(page.selected, { disabled: !checked })
                         }
                     }
                     SettingRow {
-                        label: "Роздільність і частота"
+                        label: qsTr("Resolution and refresh rate")
                         ComboBox {
                             Layout.preferredWidth: 260
                             model: page.cur.modes || []
-                            displayText: currentText.replace("@", " · ") + " Гц"
+                            displayText: qsTr("%1 Hz").arg(currentText.replace("@", " · "))
                             delegate: ItemDelegate {
                                 required property string modelData
                                 width: ListView.view.width
-                                text: modelData.replace("@", " · ") + " Гц"
+                                text: qsTr("%1 Hz").arg(modelData.replace("@", " · "))
                             }
                             currentIndex: Math.max(0, (page.cur.modes || []).indexOf(page.cur.mode))
                             onActivated: page.update(page.selected, { mode: currentText })
                         }
                     }
                     SettingRow {
-                        label: "Масштаб"
-                        hint: "Розмір інтерфейсу. Дробові значення підтримуються."
+                        label: qsTr("Scale")
+                        hint: qsTr("Interface size. Fractional values are supported.")
                         ComboBox {
                             id: scaleBox
                             Layout.preferredWidth: 160
@@ -208,17 +208,17 @@ Item {
                         }
                     }
                     SettingRow {
-                        label: "Поворот"
+                        label: qsTr("Rotation")
                         ComboBox {
                             Layout.preferredWidth: 220
-                            model: ["Звичайний", "90°", "180°", "270°", "Дзеркально", "Дзеркально 90°", "Дзеркально 180°", "Дзеркально 270°"]
+                            model: [qsTr("Normal"), "90°", "180°", "270°", qsTr("Flipped"), qsTr("Flipped 90°"), qsTr("Flipped 180°"), qsTr("Flipped 270°")]
                             currentIndex: page.cur.transform || 0
                             onActivated: page.update(page.selected, { transform: currentIndex })
                         }
                     }
                     SettingRow {
-                        label: "Положення"
-                        hint: "У логічних пікселях, відносно лівого верхнього кута."
+                        label: qsTr("Position")
+                        hint: qsTr("In logical pixels, from the top left corner.")
                         Label {
                             text: (page.cur.x || 0) + " × " + (page.cur.y || 0)
                             color: theme.foreground
@@ -231,19 +231,19 @@ Item {
                     Layout.topMargin: 6
                     spacing: 10
                     Button {
-                        text: "Застосувати"
+                        text: qsTr("Apply")
                         highlighted: true
                         enabled: page.dirty
                         onClicked: page.apply()
                     }
                     Button {
-                        text: "Скасувати зміни"
+                        text: qsTr("Discard changes")
                         enabled: page.dirty
                         onClicked: page.reload()
                     }
                     Item { Layout.fillWidth: true }
                     Button {
-                        text: "Повернути як у файлах"
+                        text: qsTr("Use my files")
                         visible: { backend.revision; return backend.hasMonitorOverrides() }
                         onClicked: { backend.resetMonitors(); page.reload() }
                     }
@@ -259,7 +259,7 @@ Item {
         anchors.centerIn: parent
         modal: true
         closePolicy: Popup.NoAutoClose
-        title: "Залишити ці налаштування?"
+        title: qsTr("Keep these settings?")
         width: 440
         onOpened: countdown.start()
         onClosed: countdown.stop()
@@ -283,16 +283,16 @@ Item {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: "Якщо зображення зіпсувалося, нічого не робіть: попередні налаштування повернуться через " + confirm.seconds + " с."
+                text: qsTr("If the picture is broken, do nothing: the previous settings come back in %1 s.").arg(confirm.seconds)
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 Button {
-                    text: "Повернути"
+                    text: qsTr("Revert")
                     onClicked: { confirm.close(); backend.revertMonitors(); page.reload() }
                 }
                 Button {
-                    text: "Залишити"
+                    text: qsTr("Keep")
                     highlighted: true
                     onClicked: { confirm.close(); backend.keepMonitors(page.cfgs); page.reload() }
                 }

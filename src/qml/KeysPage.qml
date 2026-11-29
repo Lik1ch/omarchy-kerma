@@ -10,14 +10,10 @@ Item {
 
     function reload() {
         const list = backend.bindings()
-        const order = ["Змінено в «Кермі»", "Ваш bindings.lua"]
-        const rank = g => {
-            if (g === "Вимкнені") return 1000
-            const i = order.indexOf(g)
-            return i >= 0 ? i : (g.startsWith("~") || g.startsWith("/") ? 900 : 10)
-        }
+        const ranks = { ours: 0, user: 1, omarchy: 10, other: 900, disabled: 1000 }
+        const rank = b => ranks[b.groupId] !== undefined ? ranks[b.groupId] : 900
         list.forEach((b, i) => b.order = i)
-        list.sort((a, b) => rank(a.group) - rank(b.group) || (rank(a.group) === 10 ? a.group.localeCompare(b.group) : 0) || a.order - b.order)
+        list.sort((a, b) => rank(a) - rank(b) || (rank(a) === 10 ? a.group.localeCompare(b.group) : 0) || a.order - b.order)
         all = list
     }
     readonly property var shown: {
@@ -47,8 +43,8 @@ Item {
         spacing: 12
 
         PageHeader {
-            title: "Комбінації клавіш"
-            subtitle: "Усі гарячі клавіші Hyprland і Omarchy. Зміни записуються в ~/.config/hypr/kerma.lua і діють одразу; ваші власні файли не змінюються."
+            title: qsTr("Key bindings")
+            subtitle: qsTr("Every Hyprland and Omarchy shortcut. Changes are written to ~/.config/hypr/kerma.lua and apply at once; your own files are not touched.")
         }
 
         RowLayout {
@@ -57,24 +53,24 @@ Item {
             TextField {
                 id: search
                 Layout.fillWidth: true
-                placeholderText: "Пошук за назвою, клавішами чи командою"
+                placeholderText: qsTr("Search by name, keys or command")
                 onTextChanged: page.query = text
                 Keys.onEscapePressed: text = ""
             }
             Button {
-                text: "  Додати"
+                text: "  " + qsTr("Add")
                 highlighted: true
                 onClicked: capture.startAdd()
             }
             Button {
-                text: "Скинути все"
+                text: qsTr("Reset all")
                 visible: { backend.revision; return backend.overrideCount() > 0 }
                 onClicked: confirmReset.open()
             }
         }
 
         Label {
-            text: page.shown.length + " з " + page.all.length
+            text: qsTr("%1 of %2").arg(page.shown.length).arg(page.all.length)
             color: theme.muted
             font.pixelSize: 12
         }
@@ -146,7 +142,7 @@ Item {
                         Layout.fillWidth: true
                         spacing: 0
                         Label {
-                            text: row.modelData.title || row.modelData.arg || "(без назви)"
+                            text: row.modelData.title || row.modelData.arg || qsTr("(untitled)")
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                             color: theme.foreground
@@ -154,7 +150,7 @@ Item {
                         }
                         Label {
                             text: row.modelData.kind === "exec" ? row.modelData.arg
-                                : row.modelData.kind === "func" ? "функція Lua" : ""
+                                : row.modelData.kind === "func" ? qsTr("Lua function") : ""
                             visible: text.length > 0 && hover.hovered
                             elide: Text.ElideMiddle
                             Layout.fillWidth: true
@@ -168,20 +164,20 @@ Item {
                         visible: !row.modelData.disabled
                         enabled: row.modelData.editable
                         ToolTip.visible: hovered
-                        ToolTip.text: row.modelData.editable ? "Змінити клавіші" : "Дія задана функцією Lua — її можна лише вимкнути"
+                        ToolTip.text: row.modelData.editable ? qsTr("Change keys") : qsTr("This action is a Lua function — it can only be switched off")
                         onClicked: capture.startEdit(row.modelData)
                     }
                     ToolButton {
                         text: row.modelData.disabled ? "" : ""
                         ToolTip.visible: hovered
-                        ToolTip.text: row.modelData.disabled ? "Увімкнути знову" : "Вимкнути"
+                        ToolTip.text: row.modelData.disabled ? qsTr("Switch back on") : qsTr("Switch off")
                         onClicked: row.modelData.disabled ? backend.resetBinding(row.modelData) : backend.disableBinding(row.modelData)
                     }
                     ToolButton {
                         text: ""
                         visible: row.modelData.ours && !row.modelData.disabled
                         ToolTip.visible: hovered
-                        ToolTip.text: "Повернути як було"
+                        ToolTip.text: qsTr("Restore")
                         onClicked: backend.resetBinding(row.modelData)
                     }
                 }
@@ -194,10 +190,10 @@ Item {
         parent: Overlay.overlay
         anchors.centerIn: parent
         modal: true
-        title: "Скинути всі зміни?"
+        title: qsTr("Reset every change?")
         width: 480
         standardButtons: Dialog.Yes | Dialog.No
-        Label { text: "Усі комбінації, змінені тут, повернуться до ваших файлів і типових значень Omarchy." ; wrapMode: Text.Wrap; width: parent.width }
+        Label { text: qsTr("Every binding changed here goes back to your files and Omarchy's defaults.") ; wrapMode: Text.Wrap; width: parent.width }
         onAccepted: backend.resetAllBindings()
     }
 }
