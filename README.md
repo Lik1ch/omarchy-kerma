@@ -1,8 +1,8 @@
-# Керма (Kerma) — налаштування Omarchy українською
+# Керма (Kerma) — налаштування Omarchy
 
 ![«Керма»: вибір макета вікон](preview.png)
 
-> **English summary.** Kerma is a settings app for [Omarchy](https://omarchy.org) with a Ukrainian interface: key bindings (view, rebind, disable, add), displays (drag to arrange, live preview with automatic rollback), window layouts (pick one style for every workspace and choose which layouts Super + L cycles through), appearance, keyboard and mouse, sound, security (password, fingerprint enrollment, FIDO2, firewall, SSH, disk encryption) and system. Hyprland changes go to `~/.config/hypr/kerma.lua`, loaded last, so your own files are never rewritten. Shipped as an Omarchy plugin that builds the Qt app on enable.
+> **English summary.** Kerma is a settings app for [Omarchy](https://omarchy.org) in all 50 languages Omarchy supports — it follows the Omarchy language live, or you pick one under System › Language, and Arabic, Hebrew, Persian and Urdu read right to left: key bindings (view, rebind, disable, add), displays (drag to arrange, live preview with automatic rollback), window layouts (pick one style for every workspace and choose which layouts Super + L cycles through), appearance, keyboard and mouse, sound, security (password, fingerprint enrollment, FIDO2, firewall, SSH, disk encryption) and system. Hyprland changes go to `~/.config/hypr/kerma.lua`, loaded last, so your own files are never rewritten. Shipped as an Omarchy plugin that builds the Qt app on enable.
 
 ## Встановлення
 
@@ -37,7 +37,12 @@ omarchy plugin remove io.github.lik1ch.kerma
 ![Розділ «Вигляд»: тема, шрифт, відступи та рамки вікон](docs/screenshot.png)
 
 Одне вікно для того, що інакше доводиться правити руками в
-`~/.config/hypr/*.lua`. Усе українською, у кольорах поточної теми Omarchy.
+`~/.config/hypr/*.lua`, у кольорах поточної теми Omarchy.
+
+**50 мов.** «Керма» говорить усіма мовами Omarchy і сама перемикається, коли
+ви змінюєте мову в Omarchy. У «Система › Мова» можна вибрати для застосунку
+окрему мову або «Як в Omarchy». Арабська, іврит, фарсі й урду — справа наліво.
+Описи комбінацій клавіш беруться з перекладів самого Omarchy.
 
 | Розділ | Що там є |
 | --- | --- |
@@ -87,6 +92,14 @@ kerma set general:gaps_in 8
 kerma reset general:gaps_in
 kerma bindings | jq '.[0]'
 ```
+
+## Переклади
+
+Рядки в коді англійською (`qsTr("…")` у QML, `T("…")` у C++), переклади —
+`src/i18n/<код>.json`. `tools/i18n.py keys` збирає список рядків,
+`tools/i18n.py check` перевіряє, що кожна мова має всі рядки з тими самими
+`%1`, `tools/i18n.py desktop` оновлює назви в `kerma.desktop`. Виправлення
+перекладів вітаються.
 
 ## Збирання з коду
 

@@ -19,6 +19,7 @@
         <file>qml/SecurityPage.qml</file>
         <file>i18n/ar.json</file>
         <file>i18n/bg.json</file>
+        <file>i18n/bn.json</file>
         <file>i18n/ca.json</file>
         <file>i18n/cs.json</file>
         <file>i18n/da.json</file>
@@ -28,9 +29,11 @@
         <file>i18n/et.json</file>
         <file>i18n/fa.json</file>
         <file>i18n/fi.json</file>
+        <file>i18n/fil.json</file>
         <file>i18n/fr.json</file>
         <file>i18n/ga.json</file>
         <file>i18n/he.json</file>
+        <file>i18n/hi.json</file>
         <file>i18n/hr.json</file>
         <file>i18n/hu.json</file>
         <file>i18n/id.json</file>
@@ -48,14 +51,18 @@
         <file>i18n/pt.json</file>
         <file>i18n/ro.json</file>
         <file>i18n/ru.json</file>
+        <file>i18n/si.json</file>
         <file>i18n/sk.json</file>
         <file>i18n/sl.json</file>
         <file>i18n/sr.json</file>
         <file>i18n/sv.json</file>
+        <file>i18n/sw.json</file>
+        <file>i18n/ta.json</file>
         <file>i18n/th.json</file>
         <file>i18n/tr.json</file>
         <file>i18n/uk.json</file>
         <file>i18n/ur.json</file>
+        <file>i18n/uz.json</file>
         <file>i18n/vi.json</file>
         <file>i18n/zh-CN.json</file>
         <file>i18n/zh-TW.json</file>

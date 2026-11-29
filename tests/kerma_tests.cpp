@@ -7,6 +7,10 @@
 
 #include "keys.h"
 #include "store.h"
+#include "translator.h"
+#include "i18n.h"
+#include <QDir>
+#include <QJsonDocument>
 
 class KermaTests : public QObject {
     Q_OBJECT
@@ -88,7 +92,50 @@ private slots:
         QVERIFY(text.startsWith("require(\"hypr.bindings\")\n"));
         QCOMPARE(QDir(dir.path()).entryList({"hyprland.lua.bak.*"}).size(), 1);
     }
+
+    // The app follows the Omarchy language, a choice in Kerma wins over it,
+    // and a string missing from a catalog shows in English.
+    void followsLanguageAndOverride() {
+        QTemporaryDir dir;
+        QFile language(dir.filePath("language"));
+        QVERIFY(language.open(QIODevice::WriteOnly));
+        language.write("de\n");
+        language.close();
+        Translator translator(dir.filePath("language"), dir.filePath("override"));
+        QCoreApplication::installTranslator(&translator);
+        QCOMPARE(translator.language(), QString("de"));
+        QCOMPARE(T("Key bindings"), QString("Tastenkürzel"));
+        QCOMPARE(T("Not a string in any catalog"), QString("Not a string in any catalog"));
+        QVERIFY(translator.setOverride("uk"));
+        QCOMPARE(translator.language(), QString("uk"));
+        QCOMPARE(T("Key bindings"), QString("Комбінації клавіш"));
+        QVERIFY(translator.setOverride(""));
+        QCOMPARE(translator.language(), QString("de"));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
+    // Every catalog covers every string with the same %N placeholders.
+    void catalogsAreComplete() {
+        QFile keysFile(QFINDTESTDATA("../tools/i18n-keys.json"));
+        QVERIFY(keysFile.open(QIODevice::ReadOnly));
+        const QJsonArray keys = QJsonDocument::fromJson(keysFile.readAll()).array();
+        QVERIFY(keys.size() > 300);
+        const QStringList catalogs = QDir(":/i18n").entryList({"*.json"});
+        QVERIFY(catalogs.size() >= 49);
+        static const QRegularExpression placeholder("%\\d");
+        for (const QString &name : catalogs) {
+            QFile file(":/i18n/" + name);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            const QJsonObject catalog = QJsonDocument::fromJson(file.readAll()).object();
+            for (const auto &key : keys) {
+                const QString english = key.toString();
+                const QString text = catalog.value(english).toString();
+                QVERIFY2(!text.isEmpty(), qPrintable(name + ": " + english));
+                QCOMPARE(text.count(placeholder), english.count(placeholder));
+            }
+        }
+    }
 };
 
-QTEST_GUILESS_MAIN(KermaTests)
+QTEST_MAIN(KermaTests)
 #include "kerma_tests.moc"
