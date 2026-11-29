@@ -1,5 +1,6 @@
 #include "backend.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -257,29 +258,81 @@ bool Backend::resetAllBindings() {
     return apply(previous, QStringLiteral("Усі комбінації повернуто до ваших файлів і типових Omarchy"));
 }
 
-// Omarchy binds Super + L (and Super + Shift + L) to cycle the current
-// workspace through every layout. Switching that off keeps one chosen layout.
-static bool isLayoutCycle(const QVariantMap &b) {
-    return b.value("english").toString().startsWith("Cycle workspace layout");
-}
+// Omarchy binds Super + L (and Super + Alt + L back) to cycle the current
+// workspace through all three layouts. Kerma can narrow that to a chosen set
+// by pointing those keys at `kerma cycle-layout`, which reads the set from
+// settings.json, or switch the keys off when fewer than two are chosen.
+static const QStringList kAllLayouts{"dwindle", "scrolling", "floating"};
 
-bool Backend::layoutCycleEnabled() {
-    for (const auto &b : bindings())
-        if (isLayoutCycle(b.toMap()) && !b.toMap().value("disabled").toBool())
-            return true;
-    return false;
-}
-
-bool Backend::setLayoutCycle(bool enabled) {
-    bool ok = true;
+QStringList Backend::layoutCycleModes() {
+    bool enabled = false;
     for (const auto &value : bindings()) {
         const QVariantMap b = value.toMap();
-        if (!isLayoutCycle(b))
-            continue;
-        if (enabled && b.value("disabled").toBool())
-            ok = resetBinding(b) && ok;
-        else if (!enabled && !b.value("disabled").toBool())
-            ok = disableBinding(b) && ok;
+        if (b.value("english").toString().startsWith("Cycle workspace layout") && !b.value("disabled").toBool())
+            enabled = true;
     }
-    return ok;
+    if (!enabled)
+        return {};
+    const QJsonValue stored = m_store.data().value("layoutCycle");
+    if (!stored.isArray())
+        return kAllLayouts;
+    QStringList modes;
+    for (const auto &m : stored.toArray()) modes << m.toString();
+    return modes;
+}
+
+bool Backend::setLayoutCycleModes(const QStringList &chosen) {
+    // Keep Omarchy's order, whatever order the boxes were ticked in.
+    QStringList modes;
+    for (const auto &m : kAllLayouts)
+        if (chosen.contains(m)) modes << m;
+
+    // Whichever keys the two bindings are on now, Omarchy's or the user's.
+    QString forward = "SUPER + L", back = "SUPER + ALT + L";
+    for (const auto &value : bindings()) {
+        const QVariantMap b = value.toMap();
+        const QString english = b.value("english").toString();
+        if (english == "Cycle workspace layout") forward = b.value("keys").toString();
+        if (english == "Cycle workspace layout back") back = b.value("keys").toString();
+    }
+
+    const QJsonObject previous = m_store.data();
+    QJsonArray binds;
+    for (const auto &entry : m_store.bindings()) {
+        const QJsonObject e = entry.toObject();
+        const QString keys = Keys::normalize(e.value("type").toString() == "move" ? e.value("to").toString()
+                                                                                  : e.value("keys").toString());
+        const bool ours = (e.value("type").toString() == "add" || e.value("type").toString() == "disable") &&
+                          (keys == forward || keys == back) &&
+                          e.value("description").toString().startsWith("Cycle workspace layout");
+        if (!ours)
+            binds.append(e);
+    }
+
+    if (modes.size() < 2) {
+        binds.append(QJsonObject{{"type", "disable"}, {"keys", forward}, {"description", "Cycle workspace layout"}});
+        binds.append(QJsonObject{{"type", "disable"}, {"keys", back}, {"description", "Cycle workspace layout back"}});
+    } else if (modes != kAllLayouts) {
+        const QString program = Store::shellQuote(QCoreApplication::applicationFilePath());
+        binds.append(QJsonObject{{"type", "add"}, {"keys", forward}, {"description", "Cycle workspace layout"},
+                                 {"command", program + " cycle-layout"}});
+        binds.append(QJsonObject{{"type", "add"}, {"keys", back}, {"description", "Cycle workspace layout back"},
+                                 {"command", program + " cycle-layout back"}});
+    }
+    m_store.setBindings(binds);
+    QJsonObject data = m_store.data();
+    data["layoutCycle"] = QJsonArray::fromStringList(modes);
+    m_store.setData(data);
+
+    QString message;
+    if (modes.size() < 2)
+        message = "Super + L більше не перемикає макет";
+    else
+        message = "Super + L перемикає: " + QStringList([&] {
+            QStringList names;
+            for (const auto &m : modes)
+                names << (m == "dwindle" ? "плитка" : m == "scrolling" ? "прокрутка" : "вільні вікна");
+            return names;
+        }()).join(" ↔ ");
+    return apply(previous, message);
 }

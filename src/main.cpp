@@ -18,6 +18,11 @@
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <cstdio>
+#include <unistd.h>
+#include <vector>
+#include <QDir>
+#include <QFile>
+#include <QJsonObject>
 
 // Commands that need no window, for scripts and agents. Each exits 0 or 1
 // and writes errors to stderr.
@@ -47,6 +52,13 @@ static int runCommand(const QStringList &args) {
         return backend.setOption(args[1], parse(args[2])) ? 0 : 1;
     if (command == "reset" && args.size() == 2)
         return backend.resetOption(args[1]) ? 0 : 1;
+    if (command == "layout-cycle") {
+        if (args.size() == 1) {
+            std::printf("%s\n", qPrintable(backend.layoutCycleModes().join(' ')));
+            return 0;
+        }
+        return backend.setLayoutCycleModes(args.mid(1)) ? 0 : 1;
+    }
     if (command == "bindings") {
         const QJsonArray list = QJsonArray::fromVariantList(backend.bindings());
         std::printf("%s\n", QJsonDocument(list).toJson(QJsonDocument::Indented).constData());
@@ -59,12 +71,41 @@ static int runCommand(const QStringList &args) {
                  "  kerma get <параметр>        напр. general:gaps_in\n"
                  "  kerma set <параметр> <знач> зберегти значення параметра Hyprland\n"
                  "  kerma reset <параметр>      повернути значення з ваших файлів\n"
-                 "  kerma bindings              усі комбінації клавіш у JSON\n");
+                 "  kerma bindings              усі комбінації клавіш у JSON\n"
+                 "  kerma layout-cycle [макети] між чим перемикає Super + L (dwindle scrolling floating)\n");
+    return 1;
+}
+
+// Super + L runs this: no window and no Qt app, so it stays quick. The
+// layouts to cycle through come from Kerma's settings.
+static int cycleLayout(const QString &direction) {
+    QFile settings(QDir::homePath() + "/.config/kerma/settings.json");
+    QStringList modes{"dwindle", "scrolling", "floating"};
+    if (settings.open(QIODevice::ReadOnly)) {
+        const QJsonValue stored = QJsonDocument::fromJson(settings.readAll()).object().value("layoutCycle");
+        if (stored.isArray()) {
+            modes.clear();
+            for (const auto &m : stored.toArray()) modes << m.toString();
+        }
+    }
+    QFile script(":/cycle-layout.sh");
+    if (!script.open(QIODevice::ReadOnly))
+        return 1;
+    const QByteArray code = script.readAll();
+    QList<QByteArray> args{"bash", "-c", code, "kerma", direction == "back" ? "back" : "next"};
+    for (const auto &m : modes) args << m.toUtf8();
+    std::vector<char *> argv;
+    for (auto &a : args) argv.push_back(a.data());
+    argv.push_back(nullptr);
+    execvp("bash", argv.data());
     return 1;
 }
 
 int main(int argc, char *argv[]) {
-    static const QStringList commands{"get", "set", "reset", "bindings", "help", "--help", "-h"};
+    if (argc > 1 && QByteArray(argv[1]) == "cycle-layout")
+        return cycleLayout(argc > 2 ? QString::fromLocal8Bit(argv[2]) : QString());
+
+    static const QStringList commands{"get", "set", "reset", "bindings", "layout-cycle", "help", "--help", "-h"};
     if (argc > 1 && commands.contains(QString::fromLocal8Bit(argv[1]))) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
         QGuiApplication app(argc, argv);

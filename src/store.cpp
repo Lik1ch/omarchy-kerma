@@ -87,6 +87,12 @@ QString Store::luaString(const QString &value) {
     return out + "\"";
 }
 
+QString Store::shellQuote(const QString &value) {
+    QString escaped = value;
+    escaped.replace("'", "'\\''");
+    return "'" + escaped + "'";
+}
+
 QString Store::luaValue(const QJsonValue &value) {
     if (value.isBool())
         return value.toBool() ? "true" : "false";

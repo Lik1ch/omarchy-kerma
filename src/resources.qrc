@@ -2,6 +2,7 @@
     <qresource prefix="/">
         <file>Main.qml</file>
         <file>scan.lua</file>
+        <file>cycle-layout.sh</file>
         <file>qml/Section.qml</file>
         <file>qml/SettingRow.qml</file>
         <file>qml/OptionSlider.qml</file>

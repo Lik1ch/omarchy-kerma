@@ -10,11 +10,11 @@ ScrollView {
 
     property string current: ""
     property var overrides: []
-    property bool cycle: true
+    property var cycle: []
     function reload() {
         current = backend.workspaceLayout()
         overrides = backend.workspaceOverrides()
-        cycle = backend.layoutCycleEnabled()
+        cycle = backend.layoutCycleModes()
     }
     Component.onCompleted: reload()
     Connections { target: backend; function onChanged() { page.reload() } }
@@ -107,12 +107,37 @@ ScrollView {
 
         Section {
             title: "Перемикання"
-            SettingRow {
-                label: "Перемикати макет клавішами Super + L"
-                hint: "Super + L по черзі вмикає плитку, прокрутку і вільні вікна на поточному робочому просторі. Вимкніть, щоб завжди був лише обраний макет."
-                Switch {
-                    checked: page.cycle
-                    onToggled: backend.setLayoutCycle(checked)
+            Label {
+                Layout.fillWidth: true
+                Layout.topMargin: 10
+                wrapMode: Text.Wrap
+                color: theme.foreground
+                text: "Super + L перемикає поточний робочий простір між позначеними макетами (Super + Alt + L — у зворотному порядку)."
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: theme.muted
+                font.pixelSize: 12
+                text: page.cycle.length < 2 ? "Позначено менше двох — перемикання вимкнено." : "Зараз: " + page.cycle.map(m => page.titleOf(m)).join(" ↔ ")
+            }
+            Flow {
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                Layout.bottomMargin: 8
+                spacing: 8
+                Repeater {
+                    model: page.layouts
+                    delegate: CheckBox {
+                        required property var modelData
+                        text: modelData.title
+                        checked: page.cycle.indexOf(modelData.id) >= 0
+                        onToggled: {
+                            const set = page.cycle.filter(m => m !== modelData.id)
+                            if (checked) set.push(modelData.id)
+                            backend.setLayoutCycleModes(set)
+                        }
+                    }
                 }
             }
         }

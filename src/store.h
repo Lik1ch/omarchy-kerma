@@ -33,6 +33,7 @@ public:
     QString generateLua() const;
 
     static QString luaString(const QString &value);
+    static QString shellQuote(const QString &value);
     static QString luaValue(const QJsonValue &value);
     static QString luaTable(const QJsonObject &nested, int indent = 1);
 

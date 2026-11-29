@@ -94,8 +94,8 @@ public:
     Q_INVOKABLE QVariantList workspaceOverrides() const;
     Q_INVOKABLE void setWindowLayout(const QString &layout, bool everywhere);
     Q_INVOKABLE void clearWorkspaceOverride(const QString &workspace);
-    Q_INVOKABLE bool layoutCycleEnabled();
-    Q_INVOKABLE bool setLayoutCycle(bool enabled);
+    Q_INVOKABLE QStringList layoutCycleModes();
+    Q_INVOKABLE bool setLayoutCycleModes(const QStringList &modes);
 
     // Security and privacy
     Q_INVOKABLE QVariantMap securityStatus() const;
