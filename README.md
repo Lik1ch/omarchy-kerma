@@ -57,5 +57,6 @@ kerma bindings | jq '.[0]'
 ```sh
 bin/build      # build/kerma
 bin/test       # тести
-bin/install    # пакет через makepkg -fsi; з'явиться в меню застосунків
+bin/install       # системний пакет через makepkg -fsi (потрібен пароль)
+bin/install-user  # лише для вас, у ~/.local, без пароля
 ```

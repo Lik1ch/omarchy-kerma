@@ -1,0 +1,22 @@
+#!/bin/sh
+# Installs Kerma for the current user only, under ~/.local, so no password
+# is needed. bin/install builds a system package instead.
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+"$ROOT/bin/build"
+
+BIN="$HOME/.local/bin"
+APPS="$HOME/.local/share/applications"
+ICONS="$HOME/.local/share/icons/hicolor/scalable/apps"
+mkdir -p "$BIN" "$APPS" "$ICONS"
+
+install -m755 "$ROOT/build/kerma" "$BIN/kerma"
+install -m644 "$ROOT/pkgbuild/kerma.svg" "$ICONS/kerma.svg"
+# The launcher may not have ~/.local/bin on its PATH, so point at it directly.
+sed "s|^Exec=kerma|Exec=$BIN/kerma|" "$ROOT/pkgbuild/kerma.desktop" > "$APPS/kerma.desktop"
+chmod 644 "$APPS/kerma.desktop"
+
+update-desktop-database "$APPS" 2>/dev/null || true
+gtk-update-icon-cache -q "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
+echo "Installed $BIN/kerma"

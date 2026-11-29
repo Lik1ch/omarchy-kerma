@@ -1,14 +1,14 @@
 [Desktop Entry]
 Type=Application
 Name=Settings
-Name[uk]=Налаштування
+Name[uk]=Налаштування (Керма)
 GenericName=Omarchy Settings
 GenericName[uk]=Налаштування Omarchy
 Comment=Key bindings, displays, appearance, input, sound and system settings
 Comment[uk]=Комбінації клавіш, монітори, вигляд, клавіатура, звук і система
-Keywords=settings;keybindings;shortcuts;monitor;display;налаштування;клавіші;монітор;
+Keywords=kerma;керма;settings;keybindings;shortcuts;monitor;display;налаштування;клавіші;комбінації;монітор;
 Exec=kerma %U
 Icon=kerma
 Terminal=false
-Categories=Settings;System;Qt;
+Categories=Settings;Qt;
 StartupWMClass=kerma
