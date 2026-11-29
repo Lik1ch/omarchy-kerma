@@ -1,10 +1,10 @@
 # Builds the checkout this PKGBUILD sits in; bin/install runs it.
 pkgname=kerma
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="Налаштування Omarchy українською: комбінації клавіш, монітори, вигляд, введення, звук"
 arch=('x86_64' 'aarch64')
-url="https://github.com/dont8llo/kerma"
+url="https://github.com/Lik1ch/omarchy-kerma"
 license=('MIT')
 depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'lua' 'jq' 'libpulse' 'hyprland')
 makedepends=('qt6-base')

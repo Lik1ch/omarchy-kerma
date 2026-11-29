@@ -1,0 +1,43 @@
+#!/bin/bash
+# Removes the Kerma app that the plugin installed. A copy is kept at
+# ~/.local/share/kerma/uninstall so it still works after the plugin is removed.
+#
+#   uninstall           remove the app, keep the settings it made
+#   uninstall --reset   also hand every setting back to your own config
+#                       files (removes ~/.config/hypr/kerma.lua and its
+#                       require line in hyprland.lua)
+
+set -euo pipefail
+
+if (( EUID == 0 )); then
+  echo "uninstall: run this as yourself, not as root." >&2
+  exit 1
+fi
+
+BIN="$HOME/.local/bin/kerma"
+HYPR="${XDG_CONFIG_HOME:-$HOME/.config}/hypr"
+
+# Super + L may point at `kerma cycle-layout`; give it back to Omarchy before
+# the binary goes, or the key would run nothing.
+if [[ -x $BIN ]]; then
+  "$BIN" layout-cycle dwindle scrolling floating >/dev/null 2>&1 || true
+fi
+
+if [[ ${1:-} == --reset ]]; then
+  if [[ -f $HYPR/hyprland.lua ]] && grep -q 'require("hypr.kerma")' "$HYPR/hyprland.lua"; then
+    cp "$HYPR/hyprland.lua" "$HYPR/hyprland.lua.bak.$(date +%s)"
+    grep -v -e 'require("hypr.kerma")' -e 'застосунку «Керма»' "$HYPR/hyprland.lua" >"$HYPR/hyprland.lua.new"
+    mv -f "$HYPR/hyprland.lua.new" "$HYPR/hyprland.lua"
+  fi
+  rm -f "$HYPR/kerma.lua"
+  rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/kerma"
+  command -v hyprctl >/dev/null && hyprctl reload >/dev/null 2>&1 || true
+fi
+
+rm -f "$BIN" \
+  "$HOME/.local/share/applications/kerma.desktop" \
+  "$HOME/.local/share/icons/hicolor/scalable/apps/kerma.svg"
+rm -rf "$HOME/.local/share/kerma" "${XDG_CACHE_HOME:-$HOME/.cache}/kerma-build" "${XDG_CACHE_HOME:-$HOME/.cache}/kerma-build.lock"
+command -v update-desktop-database >/dev/null && update-desktop-database -q "$HOME/.local/share/applications" 2>/dev/null || true
+
+echo "Kerma is uninstalled."

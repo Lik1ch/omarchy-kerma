@@ -1,4 +1,38 @@
-# Керма — налаштування Omarchy українською
+# Керма (Kerma) — налаштування Omarchy українською
+
+![«Керма»: вибір макета вікон](preview.png)
+
+> **English summary.** Kerma is a settings app for [Omarchy](https://omarchy.org) with a Ukrainian interface: key bindings (view, rebind, disable, add), displays (drag to arrange, live preview with automatic rollback), window layouts (pick one style for every workspace and choose which layouts Super + L cycles through), appearance, keyboard and mouse, sound, security (password, fingerprint enrollment, FIDO2, firewall, SSH, disk encryption) and system. Hyprland changes go to `~/.config/hypr/kerma.lua`, loaded last, so your own files are never rewritten. Shipped as an Omarchy plugin that builds the Qt app on enable.
+
+## Встановлення
+
+```sh
+omarchy plugin add https://github.com/Lik1ch/omarchy-kerma.git --enable
+```
+
+Після ввімкнення плагін сам збирає застосунок (близько хвилини) і встановлює
+його лише для вас, у `~/.local`, без пароля. Коли все готово, з'явиться
+сповіщення, а в меню застосунків (Super + Space) — «Налаштування (Керма)».
+Якщо бракує інструментів збирання, сповіщення запропонує встановити їх у
+терміналі.
+
+Залежності: `qt6-base`, `qt6-declarative`, `qt6-wayland`, `gcc`, `make`, `lua`,
+`jq` (усі з офіційних репозиторіїв Arch; більшість уже є в Omarchy), а також
+`pactl`, `fprintd`, `ufw` для відповідних розділів.
+
+## Видалення
+
+```sh
+~/.local/share/kerma/uninstall          # прибрати застосунок, залишити зроблені налаштування
+~/.local/share/kerma/uninstall --reset  # також повернути все до ваших файлів
+omarchy plugin remove io.github.lik1ch.kerma
+```
+
+`--reset` видаляє `~/.config/hypr/kerma.lua` і рядок `require("hypr.kerma")`
+з `hyprland.lua` (з резервною копією). Super + L у будь-якому разі
+повертається до стандартної поведінки Omarchy.
+
+## Що вміє
 
 ![Розділ «Вигляд»: тема, шрифт, відступи та рамки вікон](docs/screenshot.png)
 
@@ -54,7 +88,7 @@ kerma reset general:gaps_in
 kerma bindings | jq '.[0]'
 ```
 
-## Збирання
+## Збирання з коду
 
 ```sh
 bin/build      # build/kerma

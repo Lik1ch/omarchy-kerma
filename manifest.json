@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.lik1ch.kerma",
+  "name": "Kerma",
+  "version": "0.2.0",
+  "author": "Lik1ch",
+  "license": "MIT",
+  "description": "Omarchy settings app in Ukrainian: key bindings, displays, window layouts (pick which ones Super + L cycles), appearance, keyboard and mouse, sound, security (password, fingerprints, FIDO2, firewall) and system. Enabling the plugin builds the app and adds it to the app launcher.",
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "plugin/Service.qml"
+  }
+}
