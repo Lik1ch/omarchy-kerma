@@ -14,5 +14,7 @@
         <file>qml/InputPage.qml</file>
         <file>qml/SoundPage.qml</file>
         <file>qml/SystemPage.qml</file>
+        <file>qml/LayoutPage.qml</file>
+        <file>qml/SecurityPage.qml</file>
     </qresource>
 </RCC>

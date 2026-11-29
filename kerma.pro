@@ -20,6 +20,7 @@ SOURCES += \
     src/bindings.cpp \
     src/monitors.cpp \
     src/system.cpp \
+    src/security.cpp \
     src/theme.cpp
 
 RESOURCES += src/resources.qrc

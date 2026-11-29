@@ -208,10 +208,7 @@ void Backend::setWorkspaceLayout(const QString &layout) {
     runAsync("omarchy", {"hyprland", "workspace", "layout", "default", layout}, "Типовий макет вікон змінено");
 }
 
-void Backend::runUpdate() {
-    if (!startDetached("omarchy-launch-floating-terminal-with-presentation", {"omarchy-update"}))
-        emit notice("Не вдалося відкрити термінал для оновлення", true);
-}
+void Backend::runUpdate() { runInTerminal("update"); }
 
 void Backend::omarchyToggle(const QString &name) {
     static const QHash<QString, QStringList> toggles = {

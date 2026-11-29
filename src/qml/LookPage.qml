@@ -58,17 +58,6 @@ ScrollView {
             OptionSlider { label: "Відступ від країв екрана"; option: "general:gaps_out"; to: 60; suffix: " px" }
             OptionSlider { label: "Товщина рамки"; option: "general:border_size"; to: 10; suffix: " px" }
             OptionSlider { label: "Заокруглення кутів"; option: "decoration:rounding"; to: 30; suffix: " px" }
-            SettingRow {
-                label: "Типовий макет"
-                hint: "Як розкладаються нові вікна на робочих просторах."
-                ComboBox {
-                    Layout.preferredWidth: 220
-                    readonly property var values: ["dwindle", "scrolling", "floating"]
-                    model: ["Плитка (dwindle)", "Прокрутка (scrolling)", "Плаваючі"]
-                    currentIndex: { backend.revision; return Math.max(0, values.indexOf(backend.workspaceLayout())) }
-                    onActivated: backend.setWorkspaceLayout(values[currentIndex])
-                }
-            }
         }
 
         Section {

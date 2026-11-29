@@ -26,9 +26,11 @@ ApplicationWindow {
     readonly property var pages: [
         { id: "keys", title: "Комбінації клавіш", icon: "", source: "qml/KeysPage.qml" },
         { id: "displays", title: "Монітори", icon: "", source: "qml/DisplaysPage.qml" },
+        { id: "layout", title: "Макет вікон", icon: "\u{F0570}", source: "qml/LayoutPage.qml" },
         { id: "look", title: "Вигляд", icon: "\u{F03D8}", source: "qml/LookPage.qml" },
         { id: "input", title: "Клавіатура і миша", icon: "\u{F037D}", source: "qml/InputPage.qml" },
         { id: "sound", title: "Звук", icon: "", source: "qml/SoundPage.qml" },
+        { id: "security", title: "Безпека", icon: "\u{F0483}", source: "qml/SecurityPage.qml" },
         { id: "system", title: "Система", icon: "", source: "qml/SystemPage.qml" }
     ]
     property int current: {
@@ -200,7 +202,7 @@ ApplicationWindow {
             rowSpacing: 8
             Repeater {
                 model: [
-                    ["Alt + 1…6", "Перейти до розділу"],
+                    ["Alt + 1…8", "Перейти до розділу"],
                     ["Ctrl + PgUp / PgDn", "Попередній / наступний розділ"],
                     ["Ctrl + F", "Пошук комбінацій"],
                     ["Ctrl + N", "Нова комбінація"],

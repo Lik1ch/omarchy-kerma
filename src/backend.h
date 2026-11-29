@@ -90,6 +90,29 @@ public:
     Q_INVOKABLE void setAudioVolume(const QString &kind, const QString &name, int percent);
     Q_INVOKABLE void setAudioMute(const QString &kind, const QString &name, bool mute);
 
+    // Window layouts
+    Q_INVOKABLE QVariantList workspaceOverrides() const;
+    Q_INVOKABLE void setWindowLayout(const QString &layout, bool everywhere);
+    Q_INVOKABLE void clearWorkspaceOverride(const QString &workspace);
+    Q_INVOKABLE bool layoutCycleEnabled();
+    Q_INVOKABLE bool setLayoutCycle(bool enabled);
+
+    // Security and privacy
+    Q_INVOKABLE QVariantMap securityStatus() const;
+    Q_INVOKABLE QVariantList fingers() const;
+    Q_INVOKABLE void changePassword(const QString &current, const QString &next);
+    Q_INVOKABLE void enrollFinger(const QString &finger);
+    Q_INVOKABLE void cancelEnroll();
+    Q_INVOKABLE void deleteFinger(const QString &finger);
+    Q_INVOKABLE void runInTerminal(const QString &action);
+    Q_INVOKABLE void setFirewall(bool on);
+    Q_INVOKABLE void setCrashReports(bool on);
+    Q_INVOKABLE void setBluetooth(bool on);
+    Q_INVOKABLE void lockNow();
+    Q_INVOKABLE QStringList micUsers() const;
+    Q_INVOKABLE QStringList cameraUsers() const;
+    Q_INVOKABLE void clearRecentFiles();
+
     Q_INVOKABLE void openFile(const QString &path);
     Q_INVOKABLE void refresh() { bump(); }
 
@@ -97,6 +120,9 @@ signals:
     void changed();
     void busyChanged();
     void notice(const QString &text, bool error);
+    void passwordResult(bool ok, const QString &message);
+    void enrollProgress(const QString &text, int passed);
+    void enrollFinished(bool ok, const QString &message);
 
 private:
     // Saves the store, makes sure Hyprland loads it, reloads, and undoes the
@@ -116,4 +142,6 @@ private:
     QHash<QString, QString> m_descriptions;
     bool m_descriptionsLoaded = false;
     QVariantList m_monitorSnapshot;
+    QProcess *m_passwd = nullptr;
+    QProcess *m_enroll = nullptr;
 };

@@ -256,3 +256,30 @@ bool Backend::resetAllBindings() {
     m_store.setBindings({});
     return apply(previous, QStringLiteral("Усі комбінації повернуто до ваших файлів і типових Omarchy"));
 }
+
+// Omarchy binds Super + L (and Super + Shift + L) to cycle the current
+// workspace through every layout. Switching that off keeps one chosen layout.
+static bool isLayoutCycle(const QVariantMap &b) {
+    return b.value("english").toString().startsWith("Cycle workspace layout");
+}
+
+bool Backend::layoutCycleEnabled() {
+    for (const auto &b : bindings())
+        if (isLayoutCycle(b.toMap()) && !b.toMap().value("disabled").toBool())
+            return true;
+    return false;
+}
+
+bool Backend::setLayoutCycle(bool enabled) {
+    bool ok = true;
+    for (const auto &value : bindings()) {
+        const QVariantMap b = value.toMap();
+        if (!isLayoutCycle(b))
+            continue;
+        if (enabled && b.value("disabled").toBool())
+            ok = resetBinding(b) && ok;
+        else if (!enabled && !b.value("disabled").toBool())
+            ok = disableBinding(b) && ok;
+    }
+    return ok;
+}
