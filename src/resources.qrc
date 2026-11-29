@@ -1,0 +1,18 @@
+<RCC>
+    <qresource prefix="/">
+        <file>Main.qml</file>
+        <file>scan.lua</file>
+        <file>qml/Section.qml</file>
+        <file>qml/SettingRow.qml</file>
+        <file>qml/OptionSlider.qml</file>
+        <file>qml/OptionSwitch.qml</file>
+        <file>qml/PageHeader.qml</file>
+        <file>qml/KeyCaptureDialog.qml</file>
+        <file>qml/KeysPage.qml</file>
+        <file>qml/DisplaysPage.qml</file>
+        <file>qml/LookPage.qml</file>
+        <file>qml/InputPage.qml</file>
+        <file>qml/SoundPage.qml</file>
+        <file>qml/SystemPage.qml</file>
+    </qresource>
+</RCC>

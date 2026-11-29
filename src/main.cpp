@@ -1,0 +1,121 @@
+// kerma — Omarchy settings in Ukrainian: key bindings, displays, look and feel,
+// keyboard and mouse, sound, and system, in one window.
+
+#include <QGuiApplication>
+#include <QIcon>
+#include <QLocale>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QTimer>
+#include <QUrl>
+
+#include "backend.h"
+#include "theme.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonValue>
+#include <cstdio>
+
+// Commands that need no window, for scripts and agents. Each exits 0 or 1
+// and writes errors to stderr.
+static int runCommand(const QStringList &args) {
+    Backend backend;
+    int failures = 0;
+    QObject::connect(&backend, &Backend::notice, [&](const QString &text, bool error) {
+        std::fprintf(error ? stderr : stdout, "%s\n", qPrintable(text));
+        if (error) ++failures;
+    });
+    const QString command = args.value(0);
+    auto parse = [](const QString &text) -> QVariant {
+        if (text == "true") return true;
+        if (text == "false") return false;
+        bool ok = false;
+        const int i = text.toInt(&ok);
+        if (ok) return i;
+        const double d = text.toDouble(&ok);
+        if (ok) return d;
+        return text;
+    };
+    if (command == "get" && args.size() == 2) {
+        std::printf("%s\n", qPrintable(backend.option(args[1]).toString()));
+        return 0;
+    }
+    if (command == "set" && args.size() == 3)
+        return backend.setOption(args[1], parse(args[2])) ? 0 : 1;
+    if (command == "reset" && args.size() == 2)
+        return backend.resetOption(args[1]) ? 0 : 1;
+    if (command == "bindings") {
+        const QJsonArray list = QJsonArray::fromVariantList(backend.bindings());
+        std::printf("%s\n", QJsonDocument(list).toJson(QJsonDocument::Indented).constData());
+        return failures ? 1 : 0;
+    }
+    std::fprintf(stderr,
+                 "Використання:\n"
+                 "  kerma                       відкрити налаштування\n"
+                 "  kerma <розділ>              keys, displays, look, input, sound, system\n"
+                 "  kerma get <параметр>        напр. general:gaps_in\n"
+                 "  kerma set <параметр> <знач> зберегти значення параметра Hyprland\n"
+                 "  kerma reset <параметр>      повернути значення з ваших файлів\n"
+                 "  kerma bindings              усі комбінації клавіш у JSON\n");
+    return 1;
+}
+
+int main(int argc, char *argv[]) {
+    static const QStringList commands{"get", "set", "reset", "bindings", "help", "--help", "-h"};
+    if (argc > 1 && commands.contains(QString::fromLocal8Bit(argv[1]))) {
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+        QGuiApplication app(argc, argv);
+        return runCommand(app.arguments().mid(1));
+    }
+
+    QGuiApplication app(argc, argv);
+    app.setApplicationName("kerma");
+    app.setApplicationDisplayName("Налаштування");
+    app.setApplicationVersion("0.1.0");
+
+    // Matches the window to kerma.desktop, so the compositor (Wayland app_id)
+    // and the launcher pick up the installed icon.
+    app.setDesktopFileName("kerma");
+    app.setWindowIcon(QIcon::fromTheme("kerma"));
+    QLocale::setDefault(QLocale(QLocale::Ukrainian, QLocale::Ukraine));
+
+    // Dense Material controls fit a settings list better than the touch sizes.
+    qputenv("QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense");
+    QQuickStyle::setStyle("Material");
+
+    Theme theme;
+    Backend backend;
+
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("theme", &theme);
+    engine.rootContext()->setContextProperty("backend", &backend);
+    const QStringList args = app.arguments();
+    engine.rootContext()->setContextProperty("startPage", args.size() > 1 ? args.at(1) : QString());
+    engine.load(QUrl("qrc:/Main.qml"));
+    if (engine.rootObjects().isEmpty())
+        return 1;
+
+    // KERMA_SCREENSHOTS=<dir> saves every page as a PNG and quits; used for
+    // checking the layout offscreen and for the README.
+    const QString shots = qEnvironmentVariable("KERMA_SCREENSHOTS");
+    if (!shots.isEmpty()) {
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto *page = new int(0);
+        auto *timer = new QTimer(&app);
+        QObject::connect(timer, &QTimer::timeout, &app, [=, &app] {
+            const int count = window->property("pages").toList().size();
+            window->grabWindow().save(QString("%1/%2.png").arg(shots).arg(*page));
+            if (++*page >= count) {
+                app.quit();
+                return;
+            }
+            window->setProperty("current", *page);
+        });
+        timer->start(1500);
+    }
+
+    return app.exec();
+}
