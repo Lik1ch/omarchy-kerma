@@ -599,6 +599,7 @@ fn rand_suffix() -> u64 {
 }
 
 #[cfg(test)]
+#[allow(clippy::misnamed_getters)]
 mod tests {
     use super::*;
 
@@ -616,6 +617,7 @@ mod tests {
     }
 
     // ---- A stand-in iwd on a private bus, to check the D-Bus side ----------
+    // (Its getters read shared state, not fields of the same name.)
 
     use std::sync::{Arc, Mutex};
     use zbus::zvariant::OwnedObjectPath;
@@ -860,5 +862,6 @@ mod tests {
         assert!(s.lock().unwrap().peer_connected);
 
         let _ = daemon.kill();
+        let _ = daemon.wait();
     }
 }

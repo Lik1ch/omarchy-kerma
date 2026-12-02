@@ -7,7 +7,7 @@
   tools/i18n.py import <code> <file>  one translation per line, in key order
 
 Strings come from t("…") and tf("…", …) in the Rust code and the page titles
-(title: "…"), plus the English kept in tables and translated when shown
+(the third argument of p(…) in ui/mod.rs), plus the English kept in tables and translated when shown
 (EXTRA below).
 """
 import glob, json, os, re, sys
@@ -48,7 +48,7 @@ EXTRA = [
     "Settings (Kerma)", DESKTOP_COMMENT,
 ]
 
-PATTERN = re.compile(r'(?:\b(?:t|tf)\(|\btitle: )"((?:[^"\\]|\\.)*)"')
+PATTERN = re.compile(r'(?:\b(?:t|tf)\(|\btitle: |\bp\("[^"]*", "[^"]*", )"((?:[^"\\]|\\.)*)"')
 
 
 def keys():

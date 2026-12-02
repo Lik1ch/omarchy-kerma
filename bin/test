@@ -6,4 +6,4 @@ ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 cd "$ROOT"
 cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
-python3 tools/i18n.py check
+python3 tools/i18n.py check --strict
