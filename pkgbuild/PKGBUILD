@@ -1,21 +1,22 @@
 # Builds the checkout this PKGBUILD sits in; bin/install runs it.
 pkgname=kerma
-pkgver=0.3.0
+pkgver=0.4.0
 pkgrel=1
-pkgdesc="Omarchy settings in every Omarchy language: key bindings, displays, window layouts, appearance, input, sound, security"
+pkgdesc="Omarchy settings in every Omarchy language: key bindings, displays, window layouts, appearance, input, sound, network, Bluetooth, bar, security"
 arch=('x86_64' 'aarch64')
 url="https://github.com/Lik1ch/omarchy-kerma"
 license=('MIT')
-depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'lua' 'jq' 'libpulse' 'hyprland')
-makedepends=('qt6-base')
+depends=('gtk4' 'libadwaita' 'lua' 'jq' 'libpulse' 'hyprland')
+makedepends=('rust' 'pkgconf')
+optdepends=('bluez-utils: Bluetooth page' 'iwd: Wi-Fi (Omarchy default)' 'networkmanager: Wi-Fi, wired and VPN' 'fprintd: fingerprints' 'ufw: firewall')
 
 build() {
   "$startdir/../bin/build"
 }
 
 package() {
-  install -Dm755 "$startdir/../build/kerma" "$pkgdir/usr/bin/kerma"
-  install -Dm644 "$startdir/kerma.desktop" "$pkgdir/usr/share/applications/kerma.desktop"
+  install -Dm755 "$startdir/../target/release/kerma" "$pkgdir/usr/bin/kerma"
+  install -Dm644 "$startdir/kerma.desktop" "$pkgdir/usr/share/applications/io.github.lik1ch.Kerma.desktop"
   install -Dm644 "$startdir/kerma.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/kerma.svg"
   install -Dm644 "$startdir/../LICENSE" "$pkgdir/usr/share/licenses/kerma/LICENSE"
 }

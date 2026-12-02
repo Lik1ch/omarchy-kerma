@@ -154,6 +154,10 @@ hl = setmetatable({
 }, { __index = function() return noop end })
 
 local config = arg[1] or (os.getenv("HOME") .. "/.config/hypr/hyprland.lua")
+-- require("hypr.bindings") and require("hypr.kerma") resolve from the folder
+-- above hypr/, as they do when Hyprland loads the config.
+local root = config:match("^(.*)/hypr/[^/]+$")
+if root then package.path = root .. "/?.lua;" .. root .. "/?/init.lua;" .. package.path end
 debug.sethook(function() error("instruction limit exceeded") end, "", 50000000)
 local ok, err = pcall(dofile, config)
 debug.sethook()

@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.lik1ch.kerma",
   "name": "Kerma",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": "Lik1ch",
   "license": "MIT",
-  "description": "Omarchy settings app in every language Omarchy speaks (it follows the Omarchy language, or pick one in the app): key bindings, displays, window layouts (pick which ones Super + L cycles), appearance, keyboard and mouse, sound, security (password, fingerprints, FIDO2, firewall) and system. Enabling the plugin builds the app and adds it to the app launcher.",
+  "description": "Omarchy settings app in every language Omarchy speaks (it follows the Omarchy language, or pick one in the app): key bindings, displays, window layouts (pick which ones Super + L cycles), appearance, keyboard and mouse, sound, Wi-Fi and network, Bluetooth, the bar and plugins, security (password, fingerprints, FIDO2, firewall) and system. Written in Rust with GTK 4 and libadwaita. Enabling the plugin builds the app and adds it to the app launcher.",
   "kinds": [
     "service"
   ],

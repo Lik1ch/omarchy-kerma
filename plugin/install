@@ -33,7 +33,9 @@ APPS="$HOME/.local/share/applications"
 ICONS="$HOME/.local/share/icons/hicolor/scalable/apps"
 STATE="$HOME/.local/share/kerma"
 BUILD="${XDG_CACHE_HOME:-$HOME/.cache}/kerma-build"
-TOOLS=(gcc make qt6-base qt6-declarative qt6-wayland lua jq)
+TOOLS=(gcc pkgconf gtk4 libadwaita lua jq)
+# Cargo from the rust package or from rustup; only ask for rust when neither.
+command -v cargo >/dev/null 2>&1 || [[ -x $HOME/.cargo/bin/cargo ]] || TOOLS+=(rust)
 
 # The git commit when the plugin is a checkout, so `omarchy plugin update`
 # triggers a rebuild; otherwise the manifest's version.
@@ -87,11 +89,11 @@ if [[ -n $missing ]]; then
 fi
 
 echo "Building Kerma…"
-rm -rf "$BUILD"
+# The build folder is kept between updates, so a rebuild only compiles what
+# changed; the first one takes a few minutes.
 mkdir -p "$BUILD"
-cd "$BUILD"
-qmake6 "$SRC/kerma.pro" >/dev/null
-make -j"$(nproc)" >"$BUILD/build.log" 2>&1 || {
+export PATH="$HOME/.cargo/bin:$PATH"
+CARGO_TARGET_DIR="$BUILD" cargo build --release --locked --manifest-path "$SRC/Cargo.toml" >"$BUILD/build.log" 2>&1 || {
   tail -n 30 "$BUILD/build.log" >&2
   echo "The build failed; the full log is $BUILD/build.log" >&2
   exit 1
@@ -110,9 +112,12 @@ if [[ $BIN == *[[:space:]\"\\\`\$%]* ]]; then
   exit 1
 fi
 
-put 755 "$BUILD/kerma" "$BIN"
+put 755 "$BUILD/release/kerma" "$BIN"
 sed "s|^Exec=kerma|Exec=$BIN|" "$SRC/pkgbuild/kerma.desktop" >"$BUILD/kerma.desktop"
-put 644 "$BUILD/kerma.desktop" "$APPS/kerma.desktop"
+# The file is named after the app id, so Hyprland and the launcher match
+# the window to its icon; the old name from the Qt version goes.
+rm -f "$APPS/kerma.desktop"
+put 644 "$BUILD/kerma.desktop" "$APPS/io.github.lik1ch.Kerma.desktop"
 put 644 "$SRC/pkgbuild/kerma.svg" "$ICONS/kerma.svg"
 put 755 "$SRC/plugin/uninstall" "$STATE/uninstall"
 source_version >"$STATE/installed"
