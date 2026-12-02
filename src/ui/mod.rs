@@ -15,29 +15,33 @@ use crate::backend::{Backend, Res};
 use crate::i18n::{self, t};
 
 pub struct PageDef {
+    /// The sidebar group it is listed under.
+    pub section: &'static str,
     pub id: &'static str,
     pub title: &'static str,
     pub icon: &'static str,
     pub build: fn(&Rc<Ctx>) -> gtk::Widget,
 }
 
-pub const PAGE_IDS: [&str; 11] =
-    ["keys", "displays", "layout", "look", "input", "sound", "network", "bluetooth", "bar", "security", "system"];
+pub const PAGE_IDS: [&str; 12] =
+    ["look", "layout", "bar", "keys", "displays", "input", "sound", "network", "bluetooth", "apps", "security", "system"];
 
 fn page_defs() -> Vec<PageDef> {
     use pages::*;
+    let p = |section, id, title, icon, build| PageDef { section, id, title, icon, build };
     vec![
-        PageDef { id: "keys", title: "Key bindings", icon: "input-keyboard-symbolic", build: keys::build },
-        PageDef { id: "displays", title: "Displays", icon: "video-display-symbolic", build: displays::build },
-        PageDef { id: "layout", title: "Window layout", icon: "view-grid-symbolic", build: layout::build },
-        PageDef { id: "look", title: "Appearance", icon: "preferences-desktop-appearance-symbolic", build: look::build },
-        PageDef { id: "input", title: "Keyboard and mouse", icon: "input-mouse-symbolic", build: input::build },
-        PageDef { id: "sound", title: "Sound", icon: "audio-volume-high-symbolic", build: sound::build },
-        PageDef { id: "network", title: "Network", icon: "network-wireless-symbolic", build: network::build },
-        PageDef { id: "bluetooth", title: "Bluetooth", icon: "bluetooth-symbolic", build: bluetooth::build },
-        PageDef { id: "bar", title: "Bar and plugins", icon: "application-x-addon-symbolic", build: bar::build },
-        PageDef { id: "security", title: "Security", icon: "security-high-symbolic", build: security::build },
-        PageDef { id: "system", title: "System", icon: "emblem-system-symbolic", build: system::build },
+        p("Desktop", "look", "Appearance", "preferences-desktop-appearance-symbolic", look::build as fn(&Rc<Ctx>) -> gtk::Widget),
+        p("Desktop", "layout", "Window layout", "view-grid-symbolic", layout::build),
+        p("Desktop", "bar", "Bar and plugins", "application-x-addon-symbolic", bar::build),
+        p("Desktop", "keys", "Key bindings", "input-keyboard-symbolic", keys::build),
+        p("Devices", "displays", "Displays", "video-display-symbolic", displays::build),
+        p("Devices", "input", "Keyboard and mouse", "input-mouse-symbolic", input::build),
+        p("Devices", "sound", "Sound", "audio-volume-high-symbolic", sound::build),
+        p("Connections", "network", "Network", "network-wireless-symbolic", network::build),
+        p("Connections", "bluetooth", "Bluetooth", "bluetooth-symbolic", bluetooth::build),
+        p("System", "apps", "Apps", "view-app-grid-symbolic", apps::build),
+        p("System", "security", "Security", "security-high-symbolic", security::build),
+        p("System", "system", "System", "emblem-system-symbolic", system::build),
     ]
 }
 
@@ -178,8 +182,8 @@ impl Ctx {
         }
         for (i, p) in self.pages.iter().enumerate() {
             let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-            b.set_margin_top(10);
-            b.set_margin_bottom(10);
+            b.set_margin_top(8);
+            b.set_margin_bottom(8);
             b.set_margin_start(6);
             b.append(&gtk::Image::from_icon_name(p.icon));
             let l = gtk::Label::new(Some(&t(p.title)));
@@ -193,6 +197,23 @@ impl Ctx {
             }
             self.sidebar.append(&row);
         }
+        // A heading above the first page of each group.
+        let sections: Vec<&'static str> = self.pages.iter().map(|p| p.section).collect();
+        self.sidebar.set_header_func(move |row, before| {
+            let i = row.index().max(0) as usize;
+            let starts = before.is_none() || sections.get(i.wrapping_sub(1)) != sections.get(i);
+            if !starts {
+                row.set_header(None::<&gtk::Widget>);
+                return;
+            }
+            let l = gtk::Label::new(Some(&t(sections[i])));
+            l.set_xalign(0.0);
+            l.add_css_class("sidebar-heading");
+            if before.is_some() {
+                l.add_css_class("not-first");
+            }
+            row.set_header(Some(&l));
+        });
     }
 
     /// After a language switch everything is built again in the new one.
@@ -241,8 +262,7 @@ fn apply_direction() {
 }
 
 /// Calls `f` (debounced) whenever something in `dir` changes.
-fn watch_dir(dir: &std::path::Path, holder: &Rc<RefCell<Vec<gio::FileMonitor>>>, f: impl Fn() + 'static) {
-    let _ = std::fs::create_dir_all(dir);
+pub fn watch_dir(dir: &std::path::Path, holder: &Rc<RefCell<Vec<gio::FileMonitor>>>, f: impl Fn() + 'static) {
     let file = gio::File::for_path(dir);
     let Ok(monitor) = file.monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) else { return };
     let pending: Rc<Cell<Option<glib::SourceId>>> = Rc::new(Cell::new(None));
@@ -363,6 +383,7 @@ fn build(app: &adw::Application, start: Option<String>) -> Rc<Ctx> {
     // Follow the Omarchy language and theme while open.
     let monitors: Rc<RefCell<Vec<gio::FileMonitor>>> = Rc::new(RefCell::new(Vec::new()));
     for dir in [i18n::language_file(), i18n::override_file()] {
+        let _ = std::fs::create_dir_all(dir.parent().unwrap());
         let c = ctx.clone();
         watch_dir(dir.parent().unwrap(), &monitors, move || {
             if i18n::reload() {

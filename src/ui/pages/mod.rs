@@ -1,3 +1,4 @@
+pub mod apps;
 pub mod bar;
 pub mod bluetooth;
 pub mod displays;

@@ -377,6 +377,107 @@ fn iwd_connect(network: &str, password: Option<String>) -> Result<(), String> {
     result
 }
 
+// ---- Wi-Fi Direct (iwd's P2P API) ----------------------------------------------
+
+#[derive(Debug, Clone, Default)]
+pub struct Peer {
+    pub path: String,
+    pub name: String,
+    pub category: String,
+    pub connected: bool,
+    pub address: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Direct {
+    pub path: String,
+    pub enabled: bool,
+    pub name: String,
+    pub peers: Vec<Peer>,
+}
+
+/// The Wi-Fi Direct device, or None where iwd or the adapter has no P2P.
+pub fn direct_state() -> Option<Direct> {
+    let conn = iwd_connection()?;
+    let objs = objects(&conn).ok()?;
+    let mut devices = find(&objs, "net.connman.iwd.p2p.Device");
+    devices.sort_by_key(|(p, _)| p.as_str().to_owned());
+    let (path, d) = devices.first()?;
+    let mut peers: Vec<Peer> = find(&objs, "net.connman.iwd.p2p.Peer")
+        .into_iter()
+        .filter(|(p, _)| p.as_str().starts_with(path.as_str()))
+        .map(|(p, props)| Peer {
+            path: p.as_str().to_owned(),
+            name: prop_str(props, "Name"),
+            category: prop_str(props, "DeviceCategory"),
+            connected: prop_bool(props, "Connected"),
+            address: prop_str(props, "ConnectedIP"),
+        })
+        .collect();
+    peers.sort_by_key(|p| (!p.connected, p.name.to_lowercase()));
+    Some(Direct { path: path.as_str().to_owned(), enabled: prop_bool(d, "Enabled"), name: prop_str(d, "Name"), peers })
+}
+
+fn direct_proxy<'a>(conn: &'a Connection, path: &'a str, interface: &'a str) -> Result<Proxy<'a>, String> {
+    Proxy::new(conn, "net.connman.iwd", path, interface).map_err(|e| e.to_string())
+}
+
+pub fn set_direct_enabled(device: &str, on: bool) -> Res {
+    let conn = iwd_connection().ok_or_else(|| t("iwd is not running"))?;
+    direct_proxy(&conn, device, "net.connman.iwd.p2p.Device")?.set_property("Enabled", on).map_err(|e| e.to_string())?;
+    Ok(Some(if on { t("Wi-Fi Direct on") } else { t("Wi-Fi Direct off") }))
+}
+
+/// The name other devices see this computer as.
+pub fn set_direct_name(device: &str, name: &str) -> Res {
+    let name = name.trim();
+    if name.is_empty() || name.len() > 32 {
+        return Err(t("The name has to be 1 to 32 characters."));
+    }
+    let conn = iwd_connection().ok_or_else(|| t("iwd is not running"))?;
+    direct_proxy(&conn, device, "net.connman.iwd.p2p.Device")?.set_property("Name", name).map_err(|e| e.to_string())?;
+    Ok(Some(t("Name changed")))
+}
+
+/// Looks for Wi-Fi Direct devices until `stop` is set or `seconds` pass.
+/// iwd keeps looking only while the caller that asked stays connected, so
+/// this holds its own connection for the whole time.
+pub fn direct_discover(device: &str, seconds: u64, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Res {
+    let conn = iwd_connection().ok_or_else(|| t("iwd is not running"))?;
+    let p = direct_proxy(&conn, device, "net.connman.iwd.p2p.Device")?;
+    p.call_method("RequestDiscovery", &()).map_err(|e| iwd_error(&e))?;
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+    while std::time::Instant::now() < until && !stop.load(std::sync::atomic::Ordering::Relaxed) {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+    let _ = p.call_method("ReleaseDiscovery", &());
+    Ok(None)
+}
+
+/// Connects with the push-button method, or with a PIN when the other
+/// device shows or asks for one.
+pub fn direct_connect(peer: &Peer, pin: Option<&str>) -> Res {
+    let conn = iwd_connection().ok_or_else(|| t("iwd is not running"))?;
+    let wsc = direct_proxy(&conn, &peer.path, "net.connman.iwd.SimpleConfiguration")?;
+    let r = match pin {
+        Some(pin) => {
+            if !(4..=8).contains(&pin.len()) || !pin.chars().all(|c| c.is_ascii_digit()) {
+                return Err(t("A PIN is 4 to 8 digits."));
+            }
+            wsc.call_method("StartPin", &(pin,))
+        }
+        None => wsc.call_method("PushButton", &()),
+    };
+    r.map_err(|e| iwd_error(&e))?;
+    Ok(Some(tf("Connected to %1", &[&peer.name])))
+}
+
+pub fn direct_disconnect(peer: &Peer) -> Res {
+    let conn = iwd_connection().ok_or_else(|| t("iwd is not running"))?;
+    direct_proxy(&conn, &peer.path, "net.connman.iwd.p2p.Peer")?.call_method("Disconnect", &()).map_err(|e| iwd_error(&e))?;
+    Ok(Some(tf("“%1” disconnected", &[&peer.name])))
+}
+
 // ---- NetworkManager ----------------------------------------------------------
 
 /// Splits an `nmcli -t` line on unescaped ':'.
@@ -512,5 +613,252 @@ mod tests {
         assert!(n.needs_password());
         let n = WifiNetwork { security: "psk".into(), known: true, ..Default::default() };
         assert!(!n.needs_password());
+    }
+
+    // ---- A stand-in iwd on a private bus, to check the D-Bus side ----------
+
+    use std::sync::{Arc, Mutex};
+    use zbus::zvariant::OwnedObjectPath;
+
+    #[derive(Default)]
+    struct Shared {
+        powered: bool,
+        connected: bool,
+        passphrase: Option<String>,
+        agent: Option<(String, String)>,
+        p2p_enabled: bool,
+        p2p_name: String,
+        discovering: bool,
+        peer_connected: bool,
+        pin: Option<String>,
+        forgotten: bool,
+    }
+    type S = Arc<Mutex<Shared>>;
+
+    const DEV: &str = "/net/connman/iwd/0/4";
+    const NET: &str = "/net/connman/iwd/0/4/486f6d65_psk";
+    const OPEN: &str = "/net/connman/iwd/0/4/43616665_open";
+    const KNOWN: &str = "/net/connman/iwd/486f6d65_psk";
+    const P2P: &str = "/net/connman/iwd/0";
+    const PEER: &str = "/net/connman/iwd/0/p2p_peers/aa_bb_cc_dd_ee_ff";
+
+    struct FDevice(S);
+    #[zbus::interface(name = "net.connman.iwd.Device")]
+    impl FDevice {
+        #[zbus(property)]
+        fn name(&self) -> String { "wlan0".into() }
+        #[zbus(property)]
+        fn mode(&self) -> String { "station".into() }
+        #[zbus(property)]
+        fn powered(&self) -> bool { self.0.lock().unwrap().powered }
+        #[zbus(property)]
+        fn set_powered(&mut self, v: bool) { self.0.lock().unwrap().powered = v; }
+    }
+
+    struct FStation;
+    #[zbus::interface(name = "net.connman.iwd.Station")]
+    impl FStation {
+        fn scan(&self) {}
+        fn disconnect(&self) {}
+        #[zbus(property)]
+        fn scanning(&self) -> bool { false }
+        fn get_ordered_networks(&self) -> Vec<(OwnedObjectPath, i16)> {
+            vec![(OwnedObjectPath::try_from(NET).unwrap(), -4500), (OwnedObjectPath::try_from(OPEN).unwrap(), -8000)]
+        }
+    }
+
+    struct FNetwork(S);
+    #[zbus::interface(name = "net.connman.iwd.Network")]
+    impl FNetwork {
+        #[zbus(property)]
+        fn name(&self) -> String { "Home".into() }
+        #[zbus(property, name = "Type")]
+        fn kind(&self) -> String { "psk".into() }
+        #[zbus(property)]
+        fn connected(&self) -> bool { self.0.lock().unwrap().connected }
+        #[zbus(property)]
+        fn known_network(&self) -> OwnedObjectPath { OwnedObjectPath::try_from(KNOWN).unwrap() }
+        /// Asks the registered agent for the passphrase, like iwd does.
+        async fn connect(&self, #[zbus(connection)] conn: &zbus::Connection) -> zbus::fdo::Result<()> {
+            let agent = self.0.lock().unwrap().agent.clone();
+            let Some((sender, path)) = agent else { return Err(zbus::fdo::Error::Failed("no agent".into())) };
+            let reply = conn
+                .call_method(Some(sender.as_str()), path.as_str(), Some("net.connman.iwd.Agent"), "RequestPassphrase", &(OwnedObjectPath::try_from(NET).unwrap(),))
+                .await?;
+            let pass: String = reply.body().deserialize()?;
+            let mut s = self.0.lock().unwrap();
+            s.connected = pass == "hunter2-secret";
+            s.passphrase = Some(pass);
+            Ok(())
+        }
+    }
+
+    struct FOpen;
+    #[zbus::interface(name = "net.connman.iwd.Network")]
+    impl FOpen {
+        #[zbus(property)]
+        fn name(&self) -> String { "Cafe".into() }
+        #[zbus(property, name = "Type")]
+        fn kind(&self) -> String { "open".into() }
+        #[zbus(property)]
+        fn connected(&self) -> bool { false }
+        fn connect(&self) {}
+    }
+
+    struct FKnown(S);
+    #[zbus::interface(name = "net.connman.iwd.KnownNetwork")]
+    impl FKnown {
+        #[zbus(property)]
+        fn name(&self) -> String { "Home".into() }
+        #[zbus(property)]
+        fn auto_connect(&self) -> bool { true }
+        fn forget(&self) { self.0.lock().unwrap().forgotten = true; }
+    }
+
+    struct FAgents(S);
+    #[zbus::interface(name = "net.connman.iwd.AgentManager")]
+    impl FAgents {
+        fn register_agent(&self, path: OwnedObjectPath, #[zbus(header)] hdr: zbus::message::Header<'_>) {
+            let sender = hdr.sender().map(|s| s.to_string()).unwrap_or_default();
+            self.0.lock().unwrap().agent = Some((sender, path.as_str().to_owned()));
+        }
+        fn unregister_agent(&self, _path: OwnedObjectPath) { self.0.lock().unwrap().agent = None; }
+    }
+
+    struct FP2p(S);
+    #[zbus::interface(name = "net.connman.iwd.p2p.Device")]
+    impl FP2p {
+        #[zbus(property)]
+        fn enabled(&self) -> bool { self.0.lock().unwrap().p2p_enabled }
+        #[zbus(property)]
+        fn set_enabled(&mut self, v: bool) { self.0.lock().unwrap().p2p_enabled = v; }
+        #[zbus(property)]
+        fn name(&self) -> String { self.0.lock().unwrap().p2p_name.clone() }
+        #[zbus(property)]
+        fn set_name(&mut self, v: String) { self.0.lock().unwrap().p2p_name = v; }
+        fn request_discovery(&self) { self.0.lock().unwrap().discovering = true; }
+        fn release_discovery(&self) { self.0.lock().unwrap().discovering = false; }
+    }
+
+    struct FPeer(S);
+    #[zbus::interface(name = "net.connman.iwd.p2p.Peer")]
+    impl FPeer {
+        #[zbus(property)]
+        fn name(&self) -> String { "Galaxy S24".into() }
+        #[zbus(property)]
+        fn device_category(&self) -> String { "telephone".into() }
+        #[zbus(property)]
+        fn connected(&self) -> bool { self.0.lock().unwrap().peer_connected }
+        #[zbus(property, name = "ConnectedIP")]
+        fn connected_ip(&self) -> String { if self.0.lock().unwrap().peer_connected { "192.168.49.1".into() } else { String::new() } }
+        fn disconnect(&self) { self.0.lock().unwrap().peer_connected = false; }
+    }
+
+    struct FWsc(S);
+    #[zbus::interface(name = "net.connman.iwd.SimpleConfiguration")]
+    impl FWsc {
+        fn push_button(&self) { self.0.lock().unwrap().peer_connected = true; }
+        fn start_pin(&self, pin: String) {
+            let mut s = self.0.lock().unwrap();
+            s.peer_connected = true;
+            s.pin = Some(pin);
+        }
+    }
+
+    #[test]
+    fn talks_to_iwd_over_dbus() {
+        if !crate::proc::exists("dbus-daemon") {
+            return;
+        }
+        let mut daemon = std::process::Command::new("dbus-daemon")
+            .args(["--session", "--nofork", "--print-address"])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut address = String::new();
+        std::io::BufRead::read_line(&mut std::io::BufReader::new(daemon.stdout.take().unwrap()), &mut address).unwrap();
+        // Only this test reads the system bus address.
+        std::env::set_var("DBUS_SYSTEM_BUS_ADDRESS", address.trim());
+
+        let s: S = Arc::new(Mutex::new(Shared { powered: true, p2p_name: "legion".into(), ..Default::default() }));
+        let _server = zbus::blocking::connection::Builder::address(address.trim())
+            .unwrap()
+            .name("net.connman.iwd")
+            .unwrap()
+            .serve_at("/", zbus::fdo::ObjectManager)
+            .unwrap()
+            .serve_at("/net/connman/iwd", FAgents(s.clone()))
+            .unwrap()
+            .serve_at(DEV, FDevice(s.clone()))
+            .unwrap()
+            .serve_at(DEV, FStation)
+            .unwrap()
+            .serve_at(NET, FNetwork(s.clone()))
+            .unwrap()
+            .serve_at(OPEN, FOpen)
+            .unwrap()
+            .serve_at(KNOWN, FKnown(s.clone()))
+            .unwrap()
+            .serve_at(P2P, FP2p(s.clone()))
+            .unwrap()
+            .serve_at(PEER, FPeer(s.clone()))
+            .unwrap()
+            .serve_at(PEER, FWsc(s.clone()))
+            .unwrap()
+            .build()
+            .unwrap();
+
+        assert_eq!(detect(), Manager::Iwd);
+        let st = state(true);
+        assert!(st.error.is_none(), "{:?}", st.error);
+        assert!(st.wifi_enabled);
+        assert_eq!(st.device, "wlan0");
+        assert_eq!(st.networks.len(), 2);
+        assert_eq!((st.networks[0].ssid.as_str(), st.networks[0].signal, st.networks[0].known), ("Home", 100, true));
+        assert_eq!((st.networks[1].ssid.as_str(), st.networks[1].signal, st.networks[1].known), ("Cafe", 40, false));
+        assert!(st.networks[1].security == "open" && !st.networks[1].needs_password());
+        assert_eq!(st.known.len(), 1);
+
+        // The passphrase reaches iwd through the agent.
+        let home = st.networks[0].clone();
+        connect(Manager::Iwd, &home, Some("hunter2-secret".into())).unwrap();
+        assert_eq!(s.lock().unwrap().passphrase.as_deref(), Some("hunter2-secret"));
+        assert!(s.lock().unwrap().agent.is_none(), "the agent is unregistered afterwards");
+        assert_eq!(state(false).connected_ssid, "Home");
+
+        set_wifi(Manager::Iwd, false).unwrap();
+        assert!(!s.lock().unwrap().powered);
+        forget(Manager::Iwd, &st.known[0]).unwrap();
+        assert!(s.lock().unwrap().forgotten);
+
+        // Wi-Fi Direct.
+        let d = direct_state().unwrap();
+        assert_eq!((d.path.as_str(), d.enabled, d.name.as_str()), (P2P, false, "legion"));
+        set_direct_enabled(&d.path, true).unwrap();
+        set_direct_name(&d.path, "my-laptop").unwrap();
+        assert!(set_direct_name(&d.path, "").is_err());
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (dev, stop2) = (d.path.clone(), stop.clone());
+        let search = std::thread::spawn(move || direct_discover(&dev, 30, stop2));
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        assert!(s.lock().unwrap().discovering);
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        search.join().unwrap().unwrap();
+        assert!(!s.lock().unwrap().discovering);
+        let d = direct_state().unwrap();
+        assert!(d.enabled && d.name == "my-laptop");
+        assert_eq!(d.peers.len(), 1);
+        let peer = d.peers[0].clone();
+        assert_eq!((peer.name.as_str(), peer.category.as_str(), peer.connected), ("Galaxy S24", "telephone", false));
+        assert!(direct_connect(&peer, Some("12ab")).is_err());
+        direct_connect(&peer, Some("12345670")).unwrap();
+        assert_eq!(s.lock().unwrap().pin.as_deref(), Some("12345670"));
+        let peer = direct_state().unwrap().peers[0].clone();
+        assert!(peer.connected && peer.address == "192.168.49.1");
+        direct_disconnect(&peer).unwrap();
+        direct_connect(&peer, None).unwrap();
+        assert!(s.lock().unwrap().peer_connected);
+
+        let _ = daemon.kill();
     }
 }

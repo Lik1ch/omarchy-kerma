@@ -1,17 +1,22 @@
 //! Network: Wi-Fi on or off, networks in range, saved networks, and wired
 //! and VPN connections where NetworkManager runs.
 
+use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
 
 use adw::prelude::*;
+use gtk::glib;
 
 use crate::i18n::{t, tf};
-use crate::network::{self, Manager, State, WifiNetwork};
+use crate::network::{self, Direct, Manager, Peer, State, WifiNetwork};
 use crate::ui::widgets as w;
 use crate::ui::Ctx;
 
 pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
-    w::async_page(ctx, || network::state(false), page)
+    w::async_page(ctx, || (network::state(false), network::direct_state()), |c, (st, direct)| page(c, st, direct))
 }
 
 fn signal_icon(percent: u8) -> &'static str {
@@ -23,7 +28,7 @@ fn signal_icon(percent: u8) -> &'static str {
     }
 }
 
-fn page(ctx: &Rc<Ctx>, st: State) -> gtk::Widget {
+fn page(ctx: &Rc<Ctx>, st: State, direct: Option<Direct>) -> gtk::Widget {
     let manager_name = match st.manager {
         Manager::Iwd => "iwd",
         Manager::NetworkManager => "NetworkManager",
@@ -111,6 +116,8 @@ fn page(ctx: &Rc<Ctx>, st: State) -> gtk::Widget {
         }
     }
 
+    direct_group(ctx, &p, st.manager, direct);
+
     if !st.others.is_empty() {
         let g = w::group(&p, &t("Wired and VPN"));
         for o in &st.others {
@@ -158,6 +165,170 @@ fn password_dialog(ctx: &Rc<Ctx>, m: Manager, net: WifiNetwork) {
             let pass = entry.text().to_string();
             let n = net.clone();
             c.run(move || network::connect(m, &n, Some(pass)));
+        }
+    });
+    d.present(Some(&ctx.window));
+}
+
+fn category_name(c: &str) -> String {
+    match c {
+        "telephone" => t("Phone"),
+        "computer" => t("Computer"),
+        "display" => t("Display or TV"),
+        "printer-scanner" => t("Printer or scanner"),
+        "camera" => t("Camera"),
+        "audio-device" => t("Audio device"),
+        "multimedia-device" => t("Media player"),
+        "gaming-device" => t("Game console"),
+        "input-device" => t("Input device"),
+        "storage" => t("Storage"),
+        _ => t("Device"),
+    }
+}
+
+/// Wi-Fi Direct: a connection straight to a phone, TV or another computer,
+/// without a router. iwd only.
+fn direct_group(ctx: &Rc<Ctx>, p: &adw::PreferencesPage, manager: Manager, direct: Option<Direct>) {
+    let g = w::group(p, "Wi-Fi Direct");
+    g.set_description(Some(&t("Connect straight to a phone, TV or another computer, without a router.")));
+    if manager != Manager::Iwd {
+        g.add(&w::row(&t("Wi-Fi Direct works with iwd, Omarchy's Wi-Fi service."), ""));
+        return;
+    }
+    let Some(d) = direct else {
+        g.add(&w::row(&t("This Wi-Fi adapter doesn't support Wi-Fi Direct."), ""));
+        return;
+    };
+    let (c, dev) = (ctx.clone(), d.path.clone());
+    g.add(&w::switch_row("Wi-Fi Direct", "", d.enabled, move |on| {
+        let dev = dev.clone();
+        c.run(move || network::set_direct_enabled(&dev, on));
+    }));
+    if !d.enabled {
+        return;
+    }
+    let name = adw::EntryRow::builder().title(t("Name other devices see")).text(&d.name).show_apply_button(true).build();
+    let (c, dev) = (ctx.clone(), d.path.clone());
+    name.connect_apply(move |e| {
+        let (dev, n) = (dev.clone(), e.text().to_string());
+        c.run_then(move || network::set_direct_name(&dev, &n), |_| {});
+    });
+    g.add(&name);
+
+    let peers = gtk::ListBox::new();
+    peers.add_css_class("boxed-list");
+    peers.set_selection_mode(gtk::SelectionMode::None);
+    peers.set_margin_top(12);
+    g.add(&peers);
+    fill_peers(ctx, &peers, &d.peers, false);
+
+    // Searching runs until it is stopped, the page is left, or a minute passes;
+    // the list refreshes every two seconds meanwhile.
+    let stop = Arc::new(AtomicBool::new(true));
+    let search = gtk::Button::with_label(&t("Search"));
+    search.add_css_class("flat");
+    g.set_header_suffix(Some(&search));
+    let timer: Rc<Cell<Option<glib::SourceId>>> = Rc::new(Cell::new(None));
+    let (c, dev, st, tm, pl) = (ctx.clone(), d.path.clone(), stop.clone(), timer.clone(), peers.clone());
+    search.connect_clicked(move |b| {
+        if !st.load(Ordering::Relaxed) {
+            st.store(true, Ordering::Relaxed);
+            return;
+        }
+        st.store(false, Ordering::Relaxed);
+        b.set_label(&t("Stop"));
+        let (dev2, st2, b2, tm2) = (dev.clone(), st.clone(), b.clone(), tm.clone());
+        c.bg(
+            move || network::direct_discover(&dev2, 60, st2),
+            {
+                let c = c.clone();
+                let st3 = st.clone();
+                move |r: crate::backend::Res| {
+                    st3.store(true, Ordering::Relaxed);
+                    b2.set_label(&t("Search"));
+                    if let Some(id) = tm2.take() {
+                        id.remove();
+                    }
+                    if r.is_err() {
+                        c.notify(&r);
+                    }
+                }
+            },
+        );
+        let (c2, pl2) = (c.clone(), pl.clone());
+        tm.set(Some(glib::timeout_add_local(Duration::from_secs(2), move || {
+            let (c3, pl3) = (c2.clone(), pl2.clone());
+            c2.bg(network::direct_state, move |d| {
+                if let Some(d) = d {
+                    fill_peers(&c3, &pl3, &d.peers, true);
+                }
+            });
+            glib::ControlFlow::Continue
+        })));
+    });
+    ctx.on_leave(move || {
+        stop.store(true, Ordering::Relaxed);
+        if let Some(id) = timer.take() {
+            id.remove();
+        }
+    });
+}
+
+fn fill_peers(ctx: &Rc<Ctx>, list: &gtk::ListBox, peers: &[Peer], searching: bool) {
+    list.remove_all();
+    if peers.is_empty() {
+        list.append(&w::row(
+            &if searching { t("Looking for devices…") } else { t("No devices found") },
+            &t("On the phone, open Wi-Fi Direct in the Wi-Fi settings."),
+        ));
+        return;
+    }
+    for peer in peers {
+        let mut sub = category_name(&peer.category);
+        if peer.connected {
+            sub = if peer.address.is_empty() { format!("{sub} · {}", t("Connected")) } else { format!("{sub} · {}", tf("Connected · %1", &[&peer.address])) };
+        }
+        let r = w::row(if peer.name.is_empty() { &peer.path } else { &peer.name }, &sub);
+        r.add_prefix(&gtk::Image::from_icon_name(if peer.category == "telephone" { "phone-symbolic" } else { "network-wireless-symbolic" }));
+        if peer.connected {
+            let (c, pr) = (ctx.clone(), peer.clone());
+            r.add_suffix(&w::button(&t("Disconnect"), move || {
+                let pr = pr.clone();
+                c.run(move || network::direct_disconnect(&pr));
+            }));
+        } else {
+            let (c, pr) = (ctx.clone(), peer.clone());
+            r.add_suffix(&w::icon_button("input-dialpad-symbolic", &t("Connect with a PIN"), move || pin_dialog(&c, pr.clone())));
+            let (c, pr) = (ctx.clone(), peer.clone());
+            let b = w::button(&t("Connect"), move || {
+                let pr = pr.clone();
+                c.toast(&t("Accept the connection on the other device"), false);
+                c.run(move || network::direct_connect(&pr, None));
+            });
+            b.add_css_class("suggested-action");
+            r.add_suffix(&b);
+        }
+        list.append(&r);
+    }
+}
+
+fn pin_dialog(ctx: &Rc<Ctx>, peer: Peer) {
+    let d = adw::AlertDialog::new(Some(&peer.name), Some(&t("Enter the PIN the other device shows.")));
+    let entry = adw::EntryRow::builder().title("PIN").input_purpose(gtk::InputPurpose::Digits).activates_default(true).build();
+    let list = gtk::ListBox::new();
+    list.add_css_class("boxed-list");
+    list.set_selection_mode(gtk::SelectionMode::None);
+    list.append(&entry);
+    d.set_extra_child(Some(&list));
+    d.add_response("cancel", &t("Cancel"));
+    d.add_response("connect", &t("Connect"));
+    d.set_response_appearance("connect", adw::ResponseAppearance::Suggested);
+    d.set_default_response(Some("connect"));
+    let c = ctx.clone();
+    d.connect_response(None, move |_, r| {
+        if r == "connect" {
+            let (pin, pr) = (entry.text().to_string(), peer.clone());
+            c.run(move || network::direct_connect(&pr, Some(&pin)));
         }
     });
     d.present(Some(&ctx.window));

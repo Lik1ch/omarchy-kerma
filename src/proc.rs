@@ -26,9 +26,19 @@ pub fn run_timeout(program: &str, args: &[&str], timeout_ms: u64) -> Output {
 }
 
 pub fn run_full(program: &str, args: &[&str], timeout_ms: u64, input: Option<&[u8]>) -> Output {
+    run_inner(program, args, timeout_ms, input, &[])
+}
+
+/// With extra environment variables (LC_ALL=C for output that is parsed).
+pub fn run_with_env(program: &str, args: &[&str], timeout_ms: u64, env: &[(&str, &str)]) -> Output {
+    run_inner(program, args, timeout_ms, None, env)
+}
+
+fn run_inner(program: &str, args: &[&str], timeout_ms: u64, input: Option<&[u8]>, env: &[(&str, &str)]) -> Output {
     use std::os::unix::process::CommandExt;
     let mut child = match Command::new(program)
         .args(args)
+        .envs(env.iter().copied())
         .process_group(0)
         .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())

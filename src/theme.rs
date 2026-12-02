@@ -108,6 +108,8 @@ pub fn css(colors: &Colors, font: &str, adw_minor: u32) -> String {
 .layout-card { padding: 14px; }
 .layout-card.selected { box-shadow: inset 0 0 0 2px @accent_bg_color; }
 .status-on { color: @accent_color; font-weight: bold; }
+.sidebar-heading { font-size: 0.8em; font-weight: bold; opacity: 0.55; margin: 4px 12px 2px 12px; }
+.sidebar-heading.not-first { margin-top: 14px; }
 .status-off { opacity: 0.6; }
 "#,
     );

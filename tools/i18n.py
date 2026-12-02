@@ -38,6 +38,8 @@ EXTRA = [
     "Power saver", "Balanced", "Performance",
     # bindings.rs: common personal bindings Omarchy has no catalog entry for
     "Universal copy", "Universal paste", "Universal cut", "Select all",
+    # ui/mod.rs: sidebar groups
+    "Desktop", "Devices", "Connections",
     # plugins.rs: areas of the bar
     "Left", "Before the clock", "Clock", "After the clock", "Tray", "Right",
     # ui/widgets.rs: units after a slider value
