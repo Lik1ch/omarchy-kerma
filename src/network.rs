@@ -1,4 +1,4 @@
-//! Wi-Fi and other connections. Omarchy runs iwd, which is driven over its
+//! Wi-Fi, Wi-Fi Direct and other connections. Omarchy runs iwd, which is driven over its
 //! D-Bus API (a passphrase goes to iwd through an agent, never on a command
 //! line); NetworkManager, where someone set it up instead, through nmcli,
 //! with the passphrase in a private file that is deleted right after.
@@ -386,6 +386,8 @@ pub struct Peer {
     pub category: String,
     pub connected: bool,
     pub address: String,
+    /// The peer's MAC address (NetworkManager connects by it).
+    pub hw: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -394,10 +396,43 @@ pub struct Direct {
     pub enabled: bool,
     pub name: String,
     pub peers: Vec<Peer>,
+    /// Driven by NetworkManager: always on while Wi-Fi is, named after the
+    /// computer, push-button connections only.
+    pub nm: bool,
+}
+
+pub fn is_nm(path: &str) -> bool {
+    path.starts_with("/org/freedesktop/NetworkManager")
+}
+
+/// The Wi-Fi Direct device from iwd or NetworkManager, or None where neither
+/// runs or the adapter has no P2P.
+pub fn direct_state() -> Option<Direct> {
+    iwd_direct_state().or_else(nm_direct_state)
+}
+
+pub fn set_direct_enabled(device: &str, on: bool) -> Res {
+    iwd_set_direct_enabled(device, on)
+}
+
+pub fn set_direct_name(device: &str, name: &str) -> Res {
+    iwd_set_direct_name(device, name)
+}
+
+pub fn direct_discover(device: &str, seconds: u64, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Res {
+    if is_nm(device) { nm_direct_discover(device, seconds, stop) } else { iwd_direct_discover(device, seconds, stop) }
+}
+
+pub fn direct_connect(peer: &Peer, pin: Option<&str>) -> Res {
+    if is_nm(&peer.path) { nm_direct_connect(peer) } else { iwd_direct_connect(peer, pin) }
+}
+
+pub fn direct_disconnect(peer: &Peer) -> Res {
+    if is_nm(&peer.path) { nm_direct_disconnect(peer) } else { iwd_direct_disconnect(peer) }
 }
 
 /// The Wi-Fi Direct device, or None where iwd or the adapter has no P2P.
-pub fn direct_state() -> Option<Direct> {
+fn iwd_direct_state() -> Option<Direct> {
     let conn = iwd_connection()?;
     let objs = objects(&conn).ok()?;
     let mut devices = find(&objs, "net.connman.iwd.p2p.Device");
@@ -412,24 +447,25 @@ pub fn direct_state() -> Option<Direct> {
             category: prop_str(props, "DeviceCategory"),
             connected: prop_bool(props, "Connected"),
             address: prop_str(props, "ConnectedIP"),
+            hw: String::new(),
         })
         .collect();
     peers.sort_by_key(|p| (!p.connected, p.name.to_lowercase()));
-    Some(Direct { path: path.as_str().to_owned(), enabled: prop_bool(d, "Enabled"), name: prop_str(d, "Name"), peers })
+    Some(Direct { path: path.as_str().to_owned(), enabled: prop_bool(d, "Enabled"), name: prop_str(d, "Name"), peers, nm: false })
 }
 
 fn direct_proxy<'a>(conn: &'a Connection, path: &'a str, interface: &'a str) -> Result<Proxy<'a>, String> {
     Proxy::new(conn, "net.connman.iwd", path, interface).map_err(|e| e.to_string())
 }
 
-pub fn set_direct_enabled(device: &str, on: bool) -> Res {
+fn iwd_set_direct_enabled(device: &str, on: bool) -> Res {
     let conn = iwd_connection().ok_or_else(|| t("iwd is not running"))?;
     direct_proxy(&conn, device, "net.connman.iwd.p2p.Device")?.set_property("Enabled", on).map_err(|e| e.to_string())?;
     Ok(Some(if on { t("Wi-Fi Direct on") } else { t("Wi-Fi Direct off") }))
 }
 
 /// The name other devices see this computer as.
-pub fn set_direct_name(device: &str, name: &str) -> Res {
+fn iwd_set_direct_name(device: &str, name: &str) -> Res {
     let name = name.trim();
     if name.is_empty() || name.len() > 32 {
         return Err(t("The name has to be 1 to 32 characters."));
@@ -442,7 +478,7 @@ pub fn set_direct_name(device: &str, name: &str) -> Res {
 /// Looks for Wi-Fi Direct devices until `stop` is set or `seconds` pass.
 /// iwd keeps looking only while the caller that asked stays connected, so
 /// this holds its own connection for the whole time.
-pub fn direct_discover(device: &str, seconds: u64, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Res {
+fn iwd_direct_discover(device: &str, seconds: u64, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Res {
     let conn = iwd_connection().ok_or_else(|| t("iwd is not running"))?;
     let p = direct_proxy(&conn, device, "net.connman.iwd.p2p.Device")?;
     p.call_method("RequestDiscovery", &()).map_err(|e| iwd_error(&e))?;
@@ -456,7 +492,7 @@ pub fn direct_discover(device: &str, seconds: u64, stop: std::sync::Arc<std::syn
 
 /// Connects with the push-button method, or with a PIN when the other
 /// device shows or asks for one.
-pub fn direct_connect(peer: &Peer, pin: Option<&str>) -> Res {
+fn iwd_direct_connect(peer: &Peer, pin: Option<&str>) -> Res {
     let conn = iwd_connection().ok_or_else(|| t("iwd is not running"))?;
     let wsc = direct_proxy(&conn, &peer.path, "net.connman.iwd.SimpleConfiguration")?;
     let r = match pin {
@@ -472,9 +508,139 @@ pub fn direct_connect(peer: &Peer, pin: Option<&str>) -> Res {
     Ok(Some(tf("Connected to %1", &[&peer.name])))
 }
 
-pub fn direct_disconnect(peer: &Peer) -> Res {
+fn iwd_direct_disconnect(peer: &Peer) -> Res {
     let conn = iwd_connection().ok_or_else(|| t("iwd is not running"))?;
     direct_proxy(&conn, &peer.path, "net.connman.iwd.p2p.Peer")?.call_method("Disconnect", &()).map_err(|e| iwd_error(&e))?;
+    Ok(Some(tf("“%1” disconnected", &[&peer.name])))
+}
+
+// ---- Wi-Fi Direct (NetworkManager's WifiP2P API) ------------------------------
+
+const NM: &str = "org.freedesktop.NetworkManager";
+const NM_PATH: &str = "/org/freedesktop/NetworkManager";
+const NM_DEVICE: &str = "org.freedesktop.NetworkManager.Device";
+const NM_P2P: &str = "org.freedesktop.NetworkManager.Device.WifiP2P";
+const NM_DEVICE_TYPE_WIFI_P2P: u32 = 30;
+
+fn nm_proxy<'a>(conn: &'a Connection, path: &'a str, interface: &'a str) -> Result<Proxy<'a>, String> {
+    Proxy::new(conn, NM, path, interface).map_err(|e| e.to_string())
+}
+
+fn nm_p2p_device(conn: &Connection) -> Option<String> {
+    let nm = nm_proxy(conn, NM_PATH, NM).ok()?;
+    let devices: Vec<OwnedObjectPath> = nm.get_property("Devices").ok()?;
+    devices.into_iter().map(|d| d.as_str().to_owned()).find(|d| {
+        nm_proxy(conn, d, NM_DEVICE).ok().and_then(|p| p.get_property::<u32>("DeviceType").ok()) == Some(NM_DEVICE_TYPE_WIFI_P2P)
+    })
+}
+
+/// The MAC address and IPv4 address of the peer the device is connected to.
+fn nm_active_peer(conn: &Connection, device: &str) -> Option<(String, String)> {
+    let d = nm_proxy(conn, device, NM_DEVICE).ok()?;
+    let ac: OwnedObjectPath = d.get_property("ActiveConnection").ok()?;
+    if ac.as_str() == "/" {
+        return None;
+    }
+    let a = nm_proxy(conn, ac.as_str(), "org.freedesktop.NetworkManager.Connection.Active").ok()?;
+    if a.get_property::<u32>("State").ok()? != 2 {
+        return None;
+    }
+    let settings: OwnedObjectPath = a.get_property("Connection").ok()?;
+    let s = nm_proxy(conn, settings.as_str(), "org.freedesktop.NetworkManager.Settings.Connection").ok()?;
+    let all: HashMap<String, HashMap<String, OwnedValue>> = s.call("GetSettings", &()).ok()?;
+    let mac = all.get("wifi-p2p").map(|p| prop_str(p, "peer")).unwrap_or_default();
+    let address = a
+        .get_property::<OwnedObjectPath>("Ip4Config")
+        .ok()
+        .filter(|p| p.as_str() != "/")
+        .and_then(|p| nm_proxy(conn, p.as_str(), "org.freedesktop.NetworkManager.IP4Config").ok()?.get_property::<Vec<HashMap<String, OwnedValue>>>("AddressData").ok())
+        .and_then(|list| list.first().map(|a| prop_str(a, "address")))
+        .unwrap_or_default();
+    Some((mac, address))
+}
+
+fn nm_direct_state() -> Option<Direct> {
+    let conn = Connection::system().ok()?;
+    let path = nm_p2p_device(&conn)?;
+    let enabled = nm_proxy(&conn, NM_PATH, NM).ok()?.get_property::<bool>("WirelessEnabled").unwrap_or(false);
+    let (mac, address) = nm_active_peer(&conn, &path).unwrap_or_default();
+    let list: Vec<OwnedObjectPath> = nm_proxy(&conn, &path, NM_P2P).ok()?.get_property("Peers").unwrap_or_default();
+    let mut peers: Vec<Peer> = list
+        .iter()
+        .filter_map(|p| {
+            let pr = nm_proxy(&conn, p.as_str(), "org.freedesktop.NetworkManager.WifiP2PPeer").ok()?;
+            let hw: String = pr.get_property("HwAddress").unwrap_or_default();
+            let connected = !mac.is_empty() && hw.eq_ignore_ascii_case(&mac);
+            Some(Peer {
+                path: p.as_str().to_owned(),
+                name: pr.get_property("Name").unwrap_or_default(),
+                category: String::new(),
+                connected,
+                address: if connected { address.clone() } else { String::new() },
+                hw,
+            })
+        })
+        .collect();
+    peers.sort_by_key(|p| (!p.connected, p.name.to_lowercase()));
+    // NetworkManager hands the computer's host name to other devices.
+    let name = std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_owned()).unwrap_or_default();
+    Some(Direct { path, enabled, name, peers, nm: true })
+}
+
+fn nm_direct_discover(device: &str, seconds: u64, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Res {
+    let conn = Connection::system().map_err(|e| e.to_string())?;
+    let p = nm_proxy(&conn, device, NM_P2P)?;
+    let mut opts: HashMap<&str, zbus::zvariant::Value> = HashMap::new();
+    opts.insert("timeout", zbus::zvariant::Value::I32(seconds.clamp(1, 600) as i32));
+    p.call_method("StartFind", &(opts,)).map_err(|e| e.to_string())?;
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+    while std::time::Instant::now() < until && !stop.load(std::sync::atomic::Ordering::Relaxed) {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+    let _ = p.call_method("StopFind", &());
+    Ok(None)
+}
+
+/// Adds a throwaway connection to the peer and waits until the other device
+/// accepts it (push button) or gives up.
+fn nm_direct_connect(peer: &Peer) -> Res {
+    use zbus::zvariant::{ObjectPath, Value};
+    let fail = |why: String| tf("Could not connect %1:\n%2", &[&peer.name, why.trim()]);
+    let conn = Connection::system().map_err(|e| e.to_string())?;
+    let device = nm_p2p_device(&conn).ok_or_else(|| t("This Wi-Fi adapter doesn't support Wi-Fi Direct."))?;
+    let mut connection: HashMap<&str, Value> = HashMap::new();
+    connection.insert("type", Value::from("wifi-p2p"));
+    connection.insert("id", Value::from(format!("Wi-Fi Direct {}", peer.name)));
+    connection.insert("autoconnect", Value::from(false));
+    let mut p2p: HashMap<&str, Value> = HashMap::new();
+    p2p.insert("peer", Value::from(peer.hw.as_str()));
+    let settings: HashMap<&str, HashMap<&str, Value>> = HashMap::from([("connection", connection), ("wifi-p2p", p2p)]);
+    let mut opts: HashMap<&str, Value> = HashMap::new();
+    opts.insert("persist", Value::from("volatile"));
+    let dev = ObjectPath::try_from(device.as_str()).map_err(|e| e.to_string())?;
+    let specific = ObjectPath::try_from(peer.path.as_str()).map_err(|e| e.to_string())?;
+    let (_, active, _): (OwnedObjectPath, OwnedObjectPath, HashMap<String, OwnedValue>) = nm_proxy(&conn, NM_PATH, NM)?
+        .call("AddAndActivateConnection2", &(settings, dev, specific, opts))
+        .map_err(|e| fail(e.to_string()))?;
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    while std::time::Instant::now() < until {
+        let state = nm_proxy(&conn, active.as_str(), "org.freedesktop.NetworkManager.Connection.Active")
+            .ok()
+            .and_then(|a| a.get_property::<u32>("State").ok());
+        match state {
+            Some(2) => return Ok(Some(tf("Connected to %1", &[&peer.name]))),
+            Some(0 | 1) => std::thread::sleep(std::time::Duration::from_millis(500)),
+            _ => return Err(t("Connecting was cancelled.")),
+        }
+    }
+    let _ = nm_proxy(&conn, NM_PATH, NM)?.call_method("DeactivateConnection", &(active,));
+    Err(t("Connecting was cancelled."))
+}
+
+fn nm_direct_disconnect(peer: &Peer) -> Res {
+    let conn = Connection::system().map_err(|e| e.to_string())?;
+    let device = nm_p2p_device(&conn).ok_or_else(|| t("This Wi-Fi adapter doesn't support Wi-Fi Direct."))?;
+    nm_proxy(&conn, &device, NM_DEVICE)?.call_method("Disconnect", &()).map_err(|e| e.to_string())?;
     Ok(Some(tf("“%1” disconnected", &[&peer.name])))
 }
 

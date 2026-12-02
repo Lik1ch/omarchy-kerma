@@ -187,33 +187,43 @@ fn category_name(c: &str) -> String {
 }
 
 /// Wi-Fi Direct: a connection straight to a phone, TV or another computer,
-/// without a router. iwd only.
+/// without a router. With iwd or NetworkManager.
 fn direct_group(ctx: &Rc<Ctx>, p: &adw::PreferencesPage, manager: Manager, direct: Option<Direct>) {
     let g = w::group(p, "Wi-Fi Direct");
     g.set_description(Some(&t("Connect straight to a phone, TV or another computer, without a router.")));
-    if manager != Manager::Iwd {
-        g.add(&w::row(&t("Wi-Fi Direct works with iwd, Omarchy's Wi-Fi service."), ""));
-        return;
-    }
     let Some(d) = direct else {
-        g.add(&w::row(&t("This Wi-Fi adapter doesn't support Wi-Fi Direct."), ""));
+        g.add(&w::row(
+            &if manager == Manager::None {
+                t("Wi-Fi Direct works with iwd, Omarchy's Wi-Fi service.")
+            } else {
+                t("This Wi-Fi adapter doesn't support Wi-Fi Direct.")
+            },
+            "",
+        ));
         return;
     };
     let (c, dev) = (ctx.clone(), d.path.clone());
-    g.add(&w::switch_row("Wi-Fi Direct", "", d.enabled, move |on| {
+    let switch = w::switch_row("Wi-Fi Direct", "", d.enabled, move |on| {
         let dev = dev.clone();
         c.run(move || network::set_direct_enabled(&dev, on));
-    }));
+    });
+    // NetworkManager keeps Wi-Fi Direct on whenever Wi-Fi is on.
+    switch.set_sensitive(!d.nm);
+    g.add(&switch);
     if !d.enabled {
         return;
     }
-    let name = adw::EntryRow::builder().title(t("Name other devices see")).text(&d.name).show_apply_button(true).build();
-    let (c, dev) = (ctx.clone(), d.path.clone());
-    name.connect_apply(move |e| {
-        let (dev, n) = (dev.clone(), e.text().to_string());
-        c.run_then(move || network::set_direct_name(&dev, &n), |_| {});
-    });
-    g.add(&name);
+    if d.nm {
+        g.add(&w::row(&t("Name other devices see"), &d.name));
+    } else {
+        let name = adw::EntryRow::builder().title(t("Name other devices see")).text(&d.name).show_apply_button(true).build();
+        let (c, dev) = (ctx.clone(), d.path.clone());
+        name.connect_apply(move |e| {
+            let (dev, n) = (dev.clone(), e.text().to_string());
+            c.run_then(move || network::set_direct_name(&dev, &n), |_| {});
+        });
+        g.add(&name);
+    }
 
     let peers = gtk::ListBox::new();
     peers.add_css_class("boxed-list");
@@ -297,8 +307,11 @@ fn fill_peers(ctx: &Rc<Ctx>, list: &gtk::ListBox, peers: &[Peer], searching: boo
                 c.run(move || network::direct_disconnect(&pr));
             }));
         } else {
-            let (c, pr) = (ctx.clone(), peer.clone());
-            r.add_suffix(&w::icon_button("input-dialpad-symbolic", &t("Connect with a PIN"), move || pin_dialog(&c, pr.clone())));
+            // NetworkManager connects with the push button only.
+            if !network::is_nm(&peer.path) {
+                let (c, pr) = (ctx.clone(), peer.clone());
+                r.add_suffix(&w::icon_button("input-dialpad-symbolic", &t("Connect with a PIN"), move || pin_dialog(&c, pr.clone())));
+            }
             let (c, pr) = (ctx.clone(), peer.clone());
             let b = w::button(&t("Connect"), move || {
                 let pr = pr.clone();
