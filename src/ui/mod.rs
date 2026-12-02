@@ -64,6 +64,9 @@ pub struct Ctx {
     on_leave: RefCell<Vec<Box<dyn FnOnce()>>>,
     /// Page shortcuts (Ctrl+F, Ctrl+N) the open page answers.
     pub page_actions: RefCell<Vec<(String, PageAction)>>,
+    /// What the open page shows inside itself (the app whose settings are
+    /// open), kept across a reload and dropped when the page changes.
+    pub page_state: RefCell<Option<String>>,
 }
 
 impl Ctx {
@@ -149,6 +152,9 @@ impl Ctx {
             f();
         }
         self.page_actions.borrow_mut().clear();
+        if index != self.current.get() {
+            self.page_state.borrow_mut().take();
+        }
         self.current.set(index);
         let page = &self.pages[index];
         self.title.set_title(&t(page.title));
@@ -281,7 +287,7 @@ pub fn watch_dir(dir: &std::path::Path, holder: &Rc<RefCell<Vec<gio::FileMonitor
     holder.borrow_mut().push(monitor);
 }
 
-fn build(app: &adw::Application, start: Option<String>) -> Rc<Ctx> {
+fn build(app: &adw::Application, start: Option<String>, item: Option<String>) -> Rc<Ctx> {
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title(t("Settings (Kerma)"))
@@ -362,6 +368,7 @@ fn build(app: &adw::Application, start: Option<String>) -> Rc<Ctx> {
         css,
         on_leave: RefCell::new(Vec::new()),
         page_actions: RefCell::new(Vec::new()),
+        page_state: RefCell::new(None),
     });
     ctx.apply_theme();
     ctx.fill_sidebar();
@@ -403,6 +410,8 @@ fn build(app: &adw::Application, start: Option<String>) -> Rc<Ctx> {
 
     let fresh = start.is_none();
     let index = start.and_then(|s| PAGE_IDS.iter().position(|p| *p == s)).unwrap_or(0);
+    ctx.current.set(index);
+    *ctx.page_state.borrow_mut() = item;
     ctx.show_page(index);
     if ctx.split.is_collapsed() && fresh {
         ctx.split.set_show_content(false);
@@ -436,6 +445,8 @@ fn install_shortcuts(ctx: &Rc<Ctx>, app: &adw::Application) {
     add("find", &["<Ctrl>f"], Box::new(move || c.page_action("find")));
     let c = ctx.clone();
     add("new", &["<Ctrl>n"], Box::new(move || c.page_action("new")));
+    let c = ctx.clone();
+    add("back", &["<Alt>Left"], Box::new(move || c.page_action("back")));
     for i in 0..9.min(ctx.pages.len()) {
         let c = ctx.clone();
         add(&format!("page-{i}"), &[&format!("<Alt>{}", i + 1)], Box::new(move || c.show_page(i)));
@@ -465,24 +476,37 @@ fn show_help(ctx: &Rc<Ctx>) {
 
 /// KERMA_SCREENSHOTS=<dir> saves every page as a PNG and quits; used for
 /// checking the layout without a desktop, and for the README.
-fn screenshots(ctx: &Rc<Ctx>, dir: String) {
+fn save_window(ctx: &Ctx, file: &str) {
+    let widget = ctx.window.clone().upcast::<gtk::Widget>();
+    let (w, h) = (widget.width(), widget.height());
+    if w <= 0 || h <= 0 {
+        return;
+    }
+    let paintable = gtk::WidgetPaintable::new(Some(&widget));
+    let snap = gtk::Snapshot::new();
+    paintable.snapshot(&snap, w as f64, h as f64);
+    if let (Some(node), Some(native)) = (snap.to_node(), widget.native()) {
+        if let Some(renderer) = native.renderer() {
+            let _ = renderer.render_texture(&node, None).save_to_png(file);
+        }
+    }
+}
+
+/// With a page (and item) given on the command line, only that one is saved.
+fn screenshots(ctx: &Rc<Ctx>, dir: String, only: bool) {
+    if only {
+        let c = ctx.clone();
+        glib::timeout_add_local_once(Duration::from_millis(3000), move || {
+            save_window(&c, &format!("{dir}/{}.png", c.pages[c.current.get()].id));
+            c.window.close();
+        });
+        return;
+    }
     let step = Rc::new(Cell::new(0usize));
     let c = ctx.clone();
     glib::timeout_add_local(Duration::from_millis(1800), move || {
         let i = step.get();
-        let widget = c.window.clone().upcast::<gtk::Widget>();
-        let (w, h) = (widget.width(), widget.height());
-        if w > 0 && h > 0 {
-            let paintable = gtk::WidgetPaintable::new(Some(&widget));
-            let snap = gtk::Snapshot::new();
-            paintable.snapshot(&snap, w as f64, h as f64);
-            if let (Some(node), Some(native)) = (snap.to_node(), widget.native()) {
-                if let Some(renderer) = native.renderer() {
-                    let texture = renderer.render_texture(&node, None);
-                    let _ = texture.save_to_png(format!("{dir}/{i:02}-{}.png", c.pages[i].id));
-                }
-            }
-        }
+        save_window(&c, &format!("{dir}/{i:02}-{}.png", c.pages[i].id));
         if i + 1 >= c.pages.len() {
             c.window.close();
             return glib::ControlFlow::Break;
@@ -493,7 +517,9 @@ fn screenshots(ctx: &Rc<Ctx>, dir: String) {
     });
 }
 
-pub fn run(start: Option<String>) -> i32 {
+/// `kerma <page> [item]`: the item opens inside the page (an app's desktop
+/// file name on the Apps page).
+pub fn run(start: Option<String>, item: Option<String>) -> i32 {
     i18n::reload();
     if adw::init().is_err() {
         eprintln!("kerma: {}", t("Could not open a window: no display."));
@@ -508,19 +534,26 @@ pub fn run(start: Option<String>) -> i32 {
     let first = Rc::new(RefCell::new(start));
     app.connect_command_line(move |app, cmd| {
         // A second `kerma <page>` opens that page in the running window.
-        let page = cmd.arguments().get(1).map(|a| a.to_string_lossy().into_owned()).or_else(|| first.borrow_mut().take());
+        let args: Vec<String> = cmd.arguments().iter().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+        let (page, item) = match args.first() {
+            Some(p) => (Some(p.clone()), args.get(1).cloned()),
+            None => (first.borrow_mut().take(), item.clone()),
+        };
         let existing = ctx.borrow().clone();
         match existing {
             Some(c) => {
                 if let Some(i) = page.and_then(|p| PAGE_IDS.iter().position(|x| *x == p)) {
+                    c.current.set(i);
+                    *c.page_state.borrow_mut() = item;
                     c.show_page(i);
                 }
                 c.window.present();
             }
             None => {
-                let c = build(app, page);
+                let only = page.is_some();
+                let c = build(app, page, item);
                 if let Ok(dir) = std::env::var("KERMA_SCREENSHOTS") {
-                    screenshots(&c, dir);
+                    screenshots(&c, dir, only);
                 }
                 *ctx.borrow_mut() = Some(c);
             }

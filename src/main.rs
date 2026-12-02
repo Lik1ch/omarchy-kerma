@@ -29,7 +29,7 @@ const CYCLE_SCRIPT: &str = include_str!("cycle-layout.sh");
 
 fn usage() -> i32 {
     eprintln!(
-        "Usage:\n  kerma                        open the settings\n  kerma <page>                 {}\n  kerma get <option>           e.g. general:gaps_in\n  kerma set <option> <value>   save a Hyprland option\n  kerma reset <option>         hand the value back to your own files\n  kerma bindings               every key binding as JSON\n  kerma layout-cycle [layouts] what Super + L cycles (dwindle scrolling floating)\n  kerma --version",
+        "Usage:\n  kerma                        open the settings\n  kerma <page>                 {}\n  kerma apps <app.desktop>     open one app's settings\n  kerma get <option>           e.g. general:gaps_in\n  kerma set <option> <value>   save a Hyprland option\n  kerma reset <option>         hand the value back to your own files\n  kerma bindings               every key binding as JSON\n  kerma layout-cycle [layouts] what Super + L cycles (dwindle scrolling floating)\n  kerma --version",
         ui::PAGE_IDS.join(", ")
     );
     1
@@ -150,5 +150,5 @@ fn main() {
             std::process::exit(usage());
         }
     }
-    std::process::exit(ui::run(args.first().cloned()));
+    std::process::exit(ui::run(args.first().cloned(), args.get(1).cloned()));
 }

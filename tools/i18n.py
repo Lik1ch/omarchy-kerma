@@ -38,6 +38,12 @@ EXTRA = [
     "Power saver", "Balanced", "Performance",
     # bindings.rs: common personal bindings Omarchy has no catalog entry for
     "Universal copy", "Universal paste", "Universal cut", "Select all",
+    # apps.rs: Flatpak permissions
+    "Internet and local network", "Sound and microphone", "Play sound and record from microphones",
+    "Home folder", "Read and change your files", "All files", "Every file on the computer",
+    "Cameras, game controllers and other devices", "Talk to Bluetooth devices directly",
+    "Old display system (X11)", "Can see other X11 windows and keystrokes",
+    "Run in the background", "Notifications", "Location", "Network", "Devices", "Camera", "Bluetooth",
     # ui/mod.rs: sidebar groups
     "Desktop", "Devices", "Connections",
     # plugins.rs: areas of the bar

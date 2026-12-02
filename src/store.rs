@@ -187,6 +187,19 @@ impl Store {
             }
             lines.push(String::new());
         }
+        let autostart: Vec<String> = self
+            .data
+            .get("autostart")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+            .unwrap_or_default();
+        if !autostart.is_empty() {
+            lines.push("-- Start at login".into());
+            for id in autostart {
+                lines.push(format!("o.launch_on_start({})", lua_string(&id)));
+            }
+            lines.push(String::new());
+        }
         lines.join("\n")
     }
 }
@@ -326,6 +339,8 @@ mod tests {
         assert!(lua.contains("hl.unbind(\"SUPER + W\")\no.rebind(\"SUPER + K\", \"Close window\", hl.dsp.window.close())"));
         assert!(lua.contains("o.rebind(\"SUPER + T\", \"Terminal\", \"omarchy-launch-terminal\", { repeating = true })"));
         assert!(lua.contains("hl.unbind(\"SUPER + SHIFT + B\")"));
+        s.data.insert("autostart".into(), json!(["org.telegram.desktop.desktop"]));
+        assert!(s.generate_lua().contains("o.launch_on_start(\"org.telegram.desktop.desktop\")"));
         s.save().unwrap();
         // The file is valid Lua when a Lua compiler is around to check it.
         for luac in ["luac", "luac5.4", "luac5.3"] {
