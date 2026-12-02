@@ -1,11 +1,8 @@
 #!/bin/sh
+# Builds target/release/kerma. Needs rust (cargo), gtk4 and libadwaita.
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-mkdir -p "$ROOT/build"
-cd "$ROOT/build"
-
-qmake6 "$ROOT/kerma.pro"
-make -j"$(nproc)"
-
-echo "Built $ROOT/build/kerma"
+cd "$ROOT"
+cargo build --release --locked
+echo "Built $ROOT/target/release/kerma"

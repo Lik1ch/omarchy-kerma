@@ -1,0 +1,28 @@
+[package]
+name = "kerma"
+version = "0.4.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Omarchy settings in every language Omarchy speaks"
+license = "MIT"
+repository = "https://github.com/Lik1ch/omarchy-kerma"
+
+[dependencies]
+# GTK 4.14 and libadwaita 1.5 are the oldest this needs; Omarchy ships newer.
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+regex = "1"
+# iwd (Omarchy's Wi-Fi) is driven over D-Bus, so passphrases never reach a command line.
+zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
+libc = "0.2"
+pangocairo = "0.22"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true

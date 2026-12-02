@@ -11,11 +11,12 @@ APPS="$HOME/.local/share/applications"
 ICONS="$HOME/.local/share/icons/hicolor/scalable/apps"
 mkdir -p "$BIN" "$APPS" "$ICONS"
 
-install -m755 "$ROOT/build/kerma" "$BIN/kerma"
+install -m755 "$ROOT/target/release/kerma" "$BIN/kerma"
 install -m644 "$ROOT/pkgbuild/kerma.svg" "$ICONS/kerma.svg"
 # The launcher may not have ~/.local/bin on its PATH, so point at it directly.
-sed "s|^Exec=kerma|Exec=$BIN/kerma|" "$ROOT/pkgbuild/kerma.desktop" > "$APPS/kerma.desktop"
-chmod 644 "$APPS/kerma.desktop"
+rm -f "$APPS/kerma.desktop"
+sed "s|^Exec=kerma|Exec=$BIN/kerma|" "$ROOT/pkgbuild/kerma.desktop" > "$APPS/io.github.lik1ch.Kerma.desktop"
+chmod 644 "$APPS/io.github.lik1ch.Kerma.desktop"
 
 update-desktop-database "$APPS" 2>/dev/null || true
 gtk-update-icon-cache -q "$HOME/.local/share/icons/hicolor" 2>/dev/null || true

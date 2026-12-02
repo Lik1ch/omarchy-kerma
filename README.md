@@ -2,7 +2,7 @@
 
 ![«Керма»: вибір макета вікон](preview.png)
 
-> **English summary.** Kerma is a settings app for [Omarchy](https://omarchy.org) in all 50 languages Omarchy supports — it follows the Omarchy language live, or you pick one under System › Language, and Arabic, Hebrew, Persian and Urdu read right to left: key bindings (view, rebind, disable, add), displays (drag to arrange, live preview with automatic rollback), window layouts (pick one style for every workspace and choose which layouts Super + L cycles through), appearance, keyboard and mouse, sound, security (password, fingerprint enrollment, FIDO2, firewall, SSH, disk encryption) and system. Hyprland changes go to `~/.config/hypr/kerma.lua`, loaded last, so your own files are never rewritten. Shipped as an Omarchy plugin that builds the Qt app on enable.
+> **English summary.** Kerma is a settings app for [Omarchy](https://omarchy.org) in all 50 languages Omarchy supports — it follows the Omarchy language live, or you pick one under System › Language, and Arabic, Hebrew, Persian and Urdu read right to left: key bindings (view, rebind, disable, add), displays (drag to arrange, live preview with automatic rollback), window layouts (pick one style for every workspace and choose which layouts Super + L cycles through), appearance, keyboard and mouse, sound, Wi-Fi and network (iwd or NetworkManager), Bluetooth, the bar and Omarchy plugins, security (password, fingerprint enrollment, FIDO2, firewall, SSH, disk encryption) and system. Hyprland changes go to `~/.config/hypr/kerma.lua`, loaded last, so your own files are never rewritten. Written in Rust with GTK 4 and libadwaita; shipped as an Omarchy plugin that builds the app on enable.
 
 ## Встановлення
 
@@ -10,15 +10,17 @@
 omarchy plugin add https://github.com/Lik1ch/omarchy-kerma.git --enable
 ```
 
-Після ввімкнення плагін сам збирає застосунок (близько хвилини) і встановлює
+Після ввімкнення плагін сам збирає застосунок (перший раз кілька хвилин,
+оновлення — швидше) і встановлює
 його лише для вас, у `~/.local`, без пароля. Коли все готово, з'явиться
 сповіщення, а в меню застосунків (Super + Space) — «Налаштування (Керма)».
 Якщо бракує інструментів збирання, сповіщення запропонує встановити їх у
 терміналі.
 
-Залежності: `qt6-base`, `qt6-declarative`, `qt6-wayland`, `gcc`, `make`, `lua`,
-`jq` (усі з офіційних репозиторіїв Arch; більшість уже є в Omarchy), а також
-`pactl`, `fprintd`, `ufw` для відповідних розділів.
+Залежності: `rust` (або rustup), `gcc`, `pkgconf`, `gtk4`, `libadwaita`, `lua`,
+`jq` (усі з офіційних репозиторіїв Arch; GTK 4 і libadwaita вже є в Omarchy),
+а також `pactl`, `iwd` або `networkmanager`, `bluez-utils`, `fprintd`, `ufw`
+для відповідних розділів.
 
 ## Видалення
 
@@ -36,8 +38,13 @@ omarchy plugin remove io.github.lik1ch.kerma
 
 ![Розділ «Вигляд»: тема, шрифт, відступи та рамки вікон](docs/screenshot.png)
 
+Розділи згруповані: «Робочий стіл» (вигляд, макет вікон, панель, клавіші),
+«Пристрої» (монітори, клавіатура й миша, звук), «Підключення» (мережа,
+Bluetooth), «Система» (програми, безпека, система).
+
 Одне вікно для того, що інакше доводиться правити руками в
-`~/.config/hypr/*.lua`, у кольорах поточної теми Omarchy.
+`~/.config/hypr/*.lua`, у кольорах і шрифті поточної теми Omarchy (і
+перефарбовується разом із нею).
 
 **50 мов.** «Керма» говорить усіма мовами Omarchy і сама перемикається, коли
 ви змінюєте мову в Omarchy. У «Система › Мова» можна вибрати для застосунку
@@ -52,8 +59,16 @@ omarchy plugin remove io.github.lik1ch.kerma
 | Вигляд | Тема, шрифт, шпалери, відступи, рамка, заокруглення, прозорість, затемнення, розмиття, тіні, анімації |
 | Клавіатура і миша | Розкладки та їх порядок, клавіші перемикання, повтор клавіш, Num Lock, чутливість і прискорення миші, сенсорна панель |
 | Звук | Пристрої виведення та мікрофони, гучність, вимкнення звуку |
-| Безпека | Зміна пароля, запис і видалення відбитків пальців, відбиток для sudo і екрана блокування, ключ FIDO2, sudo без пароля, SSH-сервер, фаєрвол, шифрування диска, Secure Boot, хто зараз використовує мікрофон і камеру, Bluetooth, сповіщення про збої, очищення недавніх файлів |
-| Система | Профіль живлення, заставка й блокування, нічне світло, «Не турбувати», мова Omarchy, оновлення |
+| Мережа | Wi‑Fi увімк./вимк., мережі поруч із силою сигналу, під'єднання з паролем, збережені мережі (автопід'єднання, забути), IP-адреса; Wi‑Fi Direct (з iwd): увімкнути, ім'я пристрою, пошук, під'єднання кнопкою або PIN-кодом; з NetworkManager — також дротові, VPN і WireGuard |
+| Bluetooth | Адаптер увімк./вимк., пошук, спарювання, під'єднання, довіра, заряд батареї, забути пристрій |
+| Панель і плагіни | Що й де стоїть на панелі (переміщення між зонами й у межах зони), додати віджет, плагіни: увімкнути/вимкнути, оновити, видалити, встановити з git-адреси |
+| Програми | Усе з меню застосунків з іконками, пошуком і розміром. Тиск на програму відкриває її сторінку, як на смартфоні: примусова зупинка, видалення (пакет, Flatpak, веб-застосунок, ярлик), дозволи Flatpak (мережа, файли, звук, пристрої, камера, сповіщення, фон, місцезнаходження), запуск під час входу, показ у меню, програма за замовчуванням для своїх типів файлів, сховище з очищенням кешу й даних, відомості. Відкрити сторінку одразу: `kerma apps <app.desktop>` |
+| Безпека | Зміна пароля, запис і видалення відбитків пальців, відбиток для sudo і екрана блокування, ключ FIDO2, sudo без пароля, SSH-сервер, фаєрвол, шифрування диска, Secure Boot, хто зараз використовує мікрофон і камеру, сповіщення про збої, очищення недавніх файлів |
+| Система | Профіль живлення, заставка й блокування, нічне світло, «Не турбувати», мова застосунку й мова Omarchy, оновлення |
+
+![Розділ «Монітори»: розташування перетягуванням](docs/displays.png)
+
+![Сторінка програми: дозволи, запуск, сховище](docs/apps.png)
 
 ## Як це працює
 
@@ -67,6 +82,11 @@ omarchy plugin remove io.github.lik1ch.kerma
 - Біля кожного зміненого параметра є ↺ — повернути значення з ваших файлів.
 - Розкладки пишуться у `~/.config/omarchy/keyboard-layouts`, як це робить
   сам Omarchy; тема, шрифт, живлення, мова — через команди `omarchy`.
+- Wi‑Fi: з iwd (стандарт в Omarchy) — через його D-Bus API, пароль
+  передається iwd напряму й ніколи не потрапляє в командний рядок; з
+  NetworkManager — через `nmcli` і тимчасовий приватний файл.
+- Панель і плагіни змінюються лише командами Omarchy (`omarchy-plugin-*`,
+  `omarchy-shell shell …`); `shell.json` руками не переписується.
 - Дії, задані функціями Lua (наприклад, ваші універсальні копіювання/вставлення),
   можна вимкнути, але не перенести на інші клавіші: їхній код не можна
   відтворити з конфігу.
@@ -75,9 +95,9 @@ omarchy plugin remove io.github.lik1ch.kerma
 
 | Клавіші | Дія |
 | --- | --- |
-| Alt + 1…8 | Перейти до розділу |
+| Alt + 1…9 | Перейти до розділу |
+| Ctrl + F | Пошук комбінацій або програм |
 | Ctrl + PgUp / PgDn | Попередній / наступний розділ |
-| Ctrl + F | Пошук комбінацій |
 | Ctrl + N | Нова комбінація |
 | Ctrl + R | Оновити дані |
 | F1 | Підказка |
@@ -91,21 +111,28 @@ kerma get general:gaps_in
 kerma set general:gaps_in 8
 kerma reset general:gaps_in
 kerma bindings | jq '.[0]'
+kerma layout-cycle scrolling floating  # Super + L перемикає лише між цими двома
 ```
 
 ## Переклади
 
-Рядки в коді англійською (`qsTr("…")` у QML, `T("…")` у C++), переклади —
+Рядки в коді англійською (`t("…")` / `tf("…", …)` у Rust), переклади —
 `src/i18n/<код>.json`. `tools/i18n.py keys` збирає список рядків,
-`tools/i18n.py check` перевіряє, що кожна мова має всі рядки з тими самими
-`%1`, `tools/i18n.py desktop` оновлює назви в `kerma.desktop`. Виправлення
-перекладів вітаються.
+`tools/i18n.py check` перевіряє, що в перекладах ті самі `%1`, і показує, скільки
+рядків бракує кожній мові (`--strict` вважає це помилкою); рядок без перекладу
+показується англійською. `tools/i18n.py desktop` оновлює назви в
+`kerma.desktop`. Виправлення перекладів вітаються.
 
 ## Збирання з коду
 
 ```sh
-bin/build      # build/kerma
-bin/test       # тести
+bin/build         # target/release/kerma (cargo build --release)
+bin/test          # тести, clippy і перевірка перекладів
 bin/install       # системний пакет через makepkg -fsi (потрібен пароль)
 bin/install-user  # лише для вас, у ~/.local, без пароля
 ```
+
+Код: `src/*.rs` — логіка без інтерфейсу (запис у `kerma.lua`, комбінації
+клавіш, монітори, мережа, Bluetooth, плагіни, безпека), `src/ui/` — вікно на
+GTK 4 + libadwaita. `KERMA_SCREENSHOTS=<тека> kerma` зберігає знімок кожного
+розділу й виходить.
