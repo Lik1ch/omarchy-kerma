@@ -23,6 +23,7 @@ mod security;
 mod store;
 mod system;
 mod theme;
+mod transfer;
 mod ui;
 
 use std::os::unix::process::CommandExt;

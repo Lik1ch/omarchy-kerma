@@ -133,7 +133,41 @@ fn page(ctx: &Rc<Ctx>, d: Data) -> gtk::Widget {
     let lua = ctx.backend.borrow().store.lua_path.clone();
     let shown = crate::paths::tilde(&lua);
     g.add(&w::button_row(&t("Kerma's settings file"), &shown, &t("Open"), move || system::open_path(&lua)));
+    transfer_row(ctx, &g);
     p.upcast()
+}
+
+/// Export to a file and import from one, to move the settings to another
+/// computer.
+fn transfer_row(ctx: &Rc<Ctx>, g: &adw::PreferencesGroup) {
+    let r = w::row(&t("Move the settings to another computer"), &t("Everything set in Kerma, in one file. Omarchy's own settings, like the theme, are not in it."));
+    let c = ctx.clone();
+    r.add_suffix(&w::button(&t("Export…"), move || {
+        let home = gtk::gio::File::for_path(std::env::var_os("HOME").unwrap_or_default());
+        let dialog = gtk::FileDialog::builder().title(t("Export the settings")).initial_folder(&home).initial_name("kerma-settings.json").build();
+        let c2 = c.clone();
+        dialog.save(Some(&c.window), gtk::gio::Cancellable::NONE, move |res| {
+            if let Some(path) = res.ok().and_then(|f| f.path()) {
+                let r = c2.backend.borrow().export_settings(&path);
+                c2.notify(&r);
+            }
+        });
+    }));
+    let c = ctx.clone();
+    r.add_suffix(&w::button(&t("Import…"), move || {
+        let dialog = gtk::FileDialog::builder().title(t("Import the settings")).build();
+        let c2 = c.clone();
+        dialog.open(Some(&c.window), gtk::gio::Cancellable::NONE, move |res| {
+            let Some(path) = res.ok().and_then(|f| f.path()) else { return };
+            let c3 = c2.clone();
+            w::confirm(&c2, &t("Replace the settings?"), &t("Everything set in Kerma is replaced by the file's settings. The current ones are kept in a backup file."), &t("Import"), true, move || {
+                let r = c3.backend.borrow_mut().import_settings(&path);
+                c3.notify(&r);
+                c3.reload();
+            });
+        });
+    }));
+    g.add(&r);
 }
 
 fn capture_folders(ctx: &Rc<Ctx>, p: &adw::PreferencesPage) {
