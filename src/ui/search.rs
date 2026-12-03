@@ -27,6 +27,8 @@ pub const INDEX: &[(&str, &str)] = &[
     ("bar", "Add to the bar"), ("bar", "Plugins"),
     ("keys", "Key bindings"),
     ("displays", "Resolution and refresh rate"), ("displays", "Scale"), ("displays", "Rotation"),
+    ("displays", "Show a copy of"), ("displays", "10-bit color"), ("displays", "HDR"), ("displays", "Variable refresh rate"),
+    ("displays", "Profiles"),
     ("input", "Layouts"), ("input", "Switch layouts with"), ("input", "Delay before repeat"), ("input", "Repeat rate"),
     ("input", "Num Lock on at startup"), ("input", "Caps Lock key"), ("input", "Sensitivity"), ("input", "Acceleration"),
     ("input", "Natural scrolling"), ("input", "Left-handed mouse"), ("input", "Touchpad"), ("input", "Tap to click"),

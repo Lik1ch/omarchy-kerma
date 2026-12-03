@@ -160,6 +160,13 @@ impl Store {
             lines.push(String::new());
         }
 
+        let profiles = crate::monitors::profiles_lua(self.data.get("monitor_profiles").unwrap_or(&Value::Null), &mons);
+        if !profiles.is_empty() {
+            lines.push("-- Display profiles".into());
+            lines.extend(profiles);
+            lines.push(String::new());
+        }
+
         let binds = self.bindings();
         if !binds.is_empty() {
             lines.push("-- Key bindings".into());
@@ -246,9 +253,19 @@ pub fn monitor_lua(output: &str, m: &Value) -> String {
         format!("position = {}", lua_string(m.get("position").and_then(Value::as_str).unwrap_or("auto"))),
         format!("scale = {}", lua_value(m.get("scale").unwrap_or(&json!(1)))),
     ];
-    let transform = m.get("transform").and_then(Value::as_i64).unwrap_or(0);
-    if transform != 0 {
+    if let Some(transform) = m.get("transform").and_then(Value::as_i64).filter(|t| *t != 0) {
         fields.push(format!("transform = {transform}"));
+    }
+    if let Some(mirror) = m.get("mirror").and_then(Value::as_str) {
+        fields.push(format!("mirror = {}", lua_string(mirror)));
+    }
+    for key in ["bitdepth", "vrr"] {
+        if let Some(n) = m.get(key).and_then(Value::as_i64) {
+            fields.push(format!("{key} = {n}"));
+        }
+    }
+    if let Some(cm) = m.get("cm").and_then(Value::as_str) {
+        fields.push(format!("cm = {}", lua_string(cm)));
     }
     format!("hl.monitor({{ {} }})", fields.join(", "))
 }

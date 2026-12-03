@@ -1,6 +1,7 @@
 //! Displays: drag them where they stand on the desk, pick a mode, scale and
 //! rotation. Changes apply at once and go back by themselves after 15
-//! seconds unless kept, in case the picture is lost.
+//! seconds unless kept, in case the picture is lost. A layout can be kept
+//! as a profile that comes back by itself with the same displays.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -47,7 +48,7 @@ pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
         let st = st.clone();
         move |w: f64, h: f64| {
             let cfgs = st.cfgs.borrow();
-            let shown: Vec<&Monitor> = cfgs.iter().filter(|c| !c.disabled).collect();
+            let shown: Vec<&Monitor> = cfgs.iter().filter(|c| c.shown()).collect();
             let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
             for c in &shown {
                 let (lw, lh) = c.logical();
@@ -80,7 +81,7 @@ pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
             let (s, ox, oy, _, _) = geo(w as f64, h as f64);
             let fg = area.color();
             for (i, c) in st.cfgs.borrow().iter().enumerate() {
-                if c.disabled {
+                if !c.shown() {
                     continue;
                 }
                 let (lw, lh) = c.logical();
@@ -115,7 +116,7 @@ pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
             let hit = st.cfgs.borrow().iter().position(|c| {
                 let (lw, lh) = c.logical();
                 let (rx, ry) = (ox + c.x as f64 * s, oy + c.y as f64 * s);
-                !c.disabled && x >= rx && x <= rx + lw * s && y >= ry && y <= ry + lh * s
+                c.shown() && x >= rx && x <= rx + lw * s && y >= ry && y <= ry + lh * s
             });
             if let Some(i) = hit {
                 st.selected.set(i);
@@ -199,6 +200,31 @@ pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
                 s2.cfgs.borrow_mut()[i].transform = k as i64;
                 cv2.queue_draw();
             }).upcast());
+            let others: Vec<String> = st.cfgs.borrow().iter().filter(|o| o.name != c.name && o.mirror.is_empty()).map(|o| o.name.clone()).collect();
+            if !others.is_empty() {
+                let mut labels = vec![t("Its own picture")];
+                labels.extend(others.iter().cloned());
+                let (s2, cv2, o2) = (st.clone(), cv.clone(), others.clone());
+                add(w::combo_row(&t("Show a copy of"), &t("Mirroring: the same picture as on another display."), &labels,
+                    Some(others.iter().position(|o| *o == c.mirror).map(|k| k + 1).unwrap_or(0)), move |k| {
+                        s2.cfgs.borrow_mut()[i].mirror = if k == 0 { String::new() } else { o2[k - 1].clone() };
+                        cv2.queue_draw();
+                    }).upcast());
+            }
+            let s2 = st.clone();
+            add(w::switch_row(&t("10-bit color"), &t("Smoother gradients, if the display and cable support it."), c.ten_bit || c.hdr, move |on| {
+                s2.cfgs.borrow_mut()[i].ten_bit = on;
+            }).upcast());
+            let s2 = st.clone();
+            add(w::switch_row(&t("HDR"), &t("For HDR displays. Turns on 10-bit color; some apps may look washed out."), c.hdr, move |on| {
+                s2.cfgs.borrow_mut()[i].hdr = on;
+            }).upcast());
+            let vrr = vec![t("As for all displays"), t("Off"), t("On"), t("Only for fullscreen windows")];
+            let s2 = st.clone();
+            add(w::combo_row(&t("Variable refresh rate"), &t("Adaptive Sync, FreeSync or G-Sync: smoother games, if the display supports it."), &vrr,
+                Some((c.vrr + 1).clamp(0, 3) as usize), move |k| {
+                    s2.cfgs.borrow_mut()[i].vrr = k as i64 - 1;
+                }).upcast());
         }
     };
     fill();
@@ -232,7 +258,47 @@ pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
             c.reload();
         }));
     }
+    profiles(ctx, &p, &st);
     p.upcast()
+}
+
+fn profiles(ctx: &Rc<Ctx>, p: &adw::PreferencesPage, st: &Rc<State>) {
+    let g = w::group(p, &t("Profiles"));
+    g.set_description(Some(&t("A profile keeps the layout for a set of displays, like “at home” or “at work”, and comes back by itself when exactly those displays are plugged in. A built-in screen it turns off comes back when they are unplugged.")));
+    let list = ctx.backend.borrow().monitor_profiles();
+    let active = crate::monitors::matching_profile(&list, &st.original);
+    for (i, pr) in list.iter().enumerate() {
+        let r = w::row(&pr.name, &pr.displays.join(", "));
+        if active == Some(i) {
+            r.add_suffix(&w::status(true, &t("Active"), ""));
+        }
+        let c = ctx.clone();
+        let name = pr.name.clone();
+        r.add_suffix(&w::icon_button("user-trash-symbolic", &t("Remove"), move || {
+            let c2 = c.clone();
+            w::confirm(&c, &tf("Remove the profile “%1”?", &[&name]), &t("The displays keep the settings they have now."), &t("Remove"), true, move || {
+                let r = c2.backend.borrow_mut().remove_monitor_profile(i);
+                c2.notify(&r);
+                c2.reload();
+            });
+        }));
+        g.add(&r);
+    }
+    let entry = adw::EntryRow::builder().title(t("Save the current layout as a profile named…")).show_apply_button(true).build();
+    let (c, s2) = (ctx.clone(), st.clone());
+    entry.connect_apply(move |e| {
+        if *s2.cfgs.borrow() != s2.original {
+            c.toast(&t("Apply and keep the changes first."), false);
+            return;
+        }
+        let r = c.backend.borrow_mut().save_monitor_profile(&e.text(), &s2.original);
+        let ok = r.is_ok();
+        c.notify(&r);
+        if ok {
+            c.reload();
+        }
+    });
+    g.add(&entry);
 }
 
 fn keep_dialog(ctx: &Rc<Ctx>, cfgs: Vec<Monitor>) {

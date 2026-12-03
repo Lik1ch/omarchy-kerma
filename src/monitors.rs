@@ -23,9 +23,21 @@ pub struct Monitor {
     pub scale: f64,
     pub transform: i64,
     pub disabled: bool,
+    /// The port of the display this one shows a copy of, or empty.
+    pub mirror: String,
+    pub ten_bit: bool,
+    pub hdr: bool,
+    /// Variable refresh rate: -1 as set for all displays, 0 off, 1 on,
+    /// 2 only for fullscreen windows.
+    pub vrr: i64,
 }
 
 impl Monitor {
+    /// On, with a picture of its own: drawn on the arrangement.
+    pub fn shown(&self) -> bool {
+        !self.disabled && self.mirror.is_empty()
+    }
+
     /// The size it takes in the layout, in logical pixels.
     pub fn logical(&self) -> (f64, f64) {
         let res = self.mode.split('@').next().unwrap_or("");
@@ -71,17 +83,45 @@ pub fn parse_monitors(json_text: &str) -> Vec<Monitor> {
                 scale: m.get("scale").and_then(Value::as_f64).unwrap_or(1.0),
                 transform: i("transform"),
                 disabled: m.get("disabled").and_then(Value::as_bool).unwrap_or(false),
+                mirror: Some(s("mirrorOf")).filter(|v| !v.is_empty() && v != "none").unwrap_or_default(),
+                ten_bit: s("currentFormat").contains("2101010"),
+                hdr: s("colorManagementPreset").starts_with("hdr"),
+                vrr: -1,
             }
         })
         .collect()
 }
 
-fn expression(c: &Monitor) -> String {
-    let value = if c.disabled {
-        json!({"disabled": true})
-    } else {
-        json!({"mode": c.mode, "position": format!("{}x{}", c.x, c.y), "scale": c.scale, "transform": c.transform})
-    };
+/// What Kerma keeps for a display: only what differs from Hyprland's own.
+pub fn stored_value(c: &Monitor) -> Value {
+    if c.disabled {
+        return json!({"disabled": true});
+    }
+    let mut v = json!({"mode": c.mode, "position": format!("{}x{}", c.x, c.y), "scale": c.scale, "transform": c.transform});
+    if !c.mirror.is_empty() {
+        v["mirror"] = json!(c.mirror);
+    }
+    if c.ten_bit || c.hdr {
+        v["bitdepth"] = json!(10);
+    }
+    if c.hdr {
+        v["cm"] = json!("hdr");
+    }
+    if c.vrr >= 0 {
+        v["vrr"] = json!(c.vrr);
+    }
+    v
+}
+
+/// A preview sets every field, so going back undoes each of them.
+fn expression(c: &Monitor, global_vrr: i64) -> String {
+    let mut value = stored_value(c);
+    if !c.disabled {
+        value["mirror"] = json!(c.mirror);
+        value["bitdepth"] = json!(if c.ten_bit || c.hdr { 10 } else { 8 });
+        value["cm"] = json!(if c.hdr { "hdr" } else { "auto" });
+        value["vrr"] = json!(if c.vrr >= 0 { c.vrr } else { global_vrr });
+    }
     let lua = store::monitor_lua(&c.output, &value);
     // monitor_lua drops a zero transform; a preview has to reset it.
     if !c.disabled && c.transform == 0 {
@@ -92,11 +132,15 @@ fn expression(c: &Monitor) -> String {
 }
 
 fn eval_all(configs: &[Monitor]) -> Result<(), String> {
+    let global_vrr = serde_json::from_str::<Value>(&proc::run("hyprctl", &["getoption", "misc:vrr", "-j"]).out)
+        .ok()
+        .and_then(|v| v.get("int").and_then(Value::as_i64))
+        .unwrap_or(0);
     // Enabled displays first, so turning one off never leaves no display on.
     let mut ordered: Vec<&Monitor> = configs.iter().filter(|c| !c.disabled).collect();
     ordered.extend(configs.iter().filter(|c| c.disabled));
     for c in ordered {
-        let r = proc::run_timeout("hyprctl", &["eval", &expression(c)], 5000);
+        let r = proc::run_timeout("hyprctl", &["eval", &expression(c, global_vrr)], 5000);
         let out = r.out.trim();
         if !r.ok || (!out.is_empty() && out != "ok") {
             return Err(format!("{}{}", r.out, r.err).trim().to_owned());
@@ -112,7 +156,7 @@ pub fn snap(cfgs: &mut [Monitor], i: usize, x: f64, y: f64) {
     let threshold = 80.0;
     let (mut bx, mut by, mut best_x, mut best_y) = (x, y, threshold, threshold);
     for (j, o) in cfgs.iter().enumerate() {
-        if j == i || o.disabled {
+        if j == i || !o.shown() {
             continue;
         }
         let (ow, oh) = o.logical();
@@ -140,9 +184,177 @@ pub fn snap(cfgs: &mut [Monitor], i: usize, x: f64, y: f64) {
     }
 }
 
+/// Built-in panels: a profile may turn them off, and they come back when
+/// its displays are unplugged.
+pub fn is_internal(port: &str) -> bool {
+    ["eDP", "LVDS", "DSI"].iter().any(|p| port.starts_with(p))
+}
+
+/// A saved layout and the external displays it is for.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Profile {
+    pub name: String,
+    /// Descriptions of the external displays that have to be plugged in.
+    pub displays: Vec<String>,
+    /// External displays the profile turns off; they may be there or not.
+    pub optional: Vec<String>,
+}
+
+pub fn parse_profiles(v: &Value) -> Vec<Profile> {
+    let strings = |p: &Value, k: &str| -> Vec<String> {
+        p.get(k).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
+    };
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .map(|p| Profile {
+            name: p.get("name").and_then(Value::as_str).unwrap_or("").to_owned(),
+            displays: strings(p, "displays"),
+            optional: strings(p, "optional"),
+        })
+        .collect()
+}
+
+/// The profile for the external displays plugged in now, the way the
+/// generated Lua picks it.
+pub fn matching_profile(profiles: &[Profile], monitors: &[Monitor]) -> Option<usize> {
+    let present: Vec<&str> = monitors.iter().filter(|m| !is_internal(&m.name)).map(|m| m.description.as_str()).collect();
+    profiles.iter().position(|p| {
+        p.displays.iter().all(|d| present.contains(&d.as_str()))
+            && present.iter().all(|d| p.displays.iter().chain(&p.optional).any(|x| x == d))
+    })
+}
+
+/// Lua that applies the matching profile while the config loads and
+/// whenever a display comes or goes; with none matching, built-in panels a
+/// profile turned off come back.
+pub fn profiles_lua(profiles: &Value, stored: &serde_json::Map<String, Value>) -> Vec<String> {
+    let Some(list) = profiles.as_array().filter(|l| !l.is_empty()) else { return Vec::new() };
+    let mut lines = vec!["local kerma_profiles = {".to_owned()];
+    let mut restore: Vec<String> = Vec::new();
+    for p in list {
+        let quoted = |k: &str| -> String {
+            p.get(k).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(store::lua_string).collect::<Vec<_>>().join(", ")
+        };
+        let mut rules = Vec::new();
+        for (output, rule) in p.get("rules").and_then(Value::as_object).into_iter().flatten() {
+            let lua = store::monitor_lua(output, rule);
+            rules.push(lua.trim_start_matches("hl.monitor(").trim_end_matches(')').to_owned());
+        }
+        lines.push(format!("  {{ displays = {{ {} }}, optional = {{ {} }}, rules = {{ {} }} }},", quoted("displays"), quoted("optional"), rules.join(", ")));
+        for port in p.get("internal").and_then(Value::as_object).into_iter().flatten() {
+            let (port, output) = (port.0, port.1.as_str().unwrap_or(""));
+            let rule = match stored.get(output) {
+                Some(v) if !v.get("disabled").and_then(Value::as_bool).unwrap_or(false) => store::monitor_lua(port, v),
+                _ => format!("hl.monitor({{ output = {}, disabled = false }})", store::lua_string(port)),
+            };
+            let rule = rule.trim_start_matches("hl.monitor(").trim_end_matches(')').to_owned();
+            if !restore.contains(&rule) {
+                restore.push(rule);
+            }
+        }
+    }
+    lines.push("}".into());
+    lines.push(format!("local kerma_restore = {{ {} }}", restore.join(", ")));
+    lines.push(
+        r#"local function kerma_profile()
+  local present = {}
+  for _, m in ipairs(hl.get_monitors()) do
+    local name = m.name or ""
+    if not (name:match("^eDP") or name:match("^LVDS") or name:match("^DSI")) then
+      present[m.description or ""] = true
+    end
+  end
+  for _, p in ipairs(kerma_profiles) do
+    local known, ok = {}, true
+    for _, d in ipairs(p.displays) do
+      known[d] = true
+      ok = ok and present[d] == true
+    end
+    for _, d in ipairs(p.optional) do known[d] = true end
+    for d in pairs(present) do ok = ok and known[d] == true end
+    if ok then
+      for _, r in ipairs(p.rules) do hl.monitor(r) end
+      return
+    end
+  end
+  for _, r in ipairs(kerma_restore) do hl.monitor(r) end
+end
+kerma_profile()
+hl.on("monitor.added", function() kerma_profile() end)
+hl.on("monitor.removed", function() kerma_profile() end)"#
+            .into(),
+    );
+    lines
+}
+
 impl Backend {
+    pub fn monitor_profiles(&self) -> Vec<Profile> {
+        parse_profiles(self.store.data.get("monitor_profiles").unwrap_or(&Value::Null))
+    }
+
+    /// Keeps the layout as it is now for the external displays plugged in;
+    /// one with the same displays is replaced.
+    pub fn save_monitor_profile(&mut self, name: &str, configs: &[Monitor]) -> Res {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(t("Give the profile a name."));
+        }
+        if configs.iter().all(|c| c.disabled) {
+            return Err(t("At least one display has to stay on."));
+        }
+        let mut displays = Vec::new();
+        let mut optional = Vec::new();
+        let mut rules = serde_json::Map::new();
+        let mut internal = serde_json::Map::new();
+        for c in configs {
+            if is_internal(&c.name) {
+                internal.insert(c.name.clone(), json!(c.output));
+            } else if c.disabled {
+                optional.push(c.description.clone());
+            } else {
+                displays.push(c.description.clone());
+            }
+            rules.insert(c.output.clone(), stored_value(c));
+        }
+        if displays.is_empty() && optional.is_empty() {
+            return Err(t("Plug in another display first: a profile is for a set of displays."));
+        }
+        let previous = self.store.data.clone();
+        let mut list: Vec<Value> = self.store.data.get("monitor_profiles").and_then(Value::as_array).cloned().unwrap_or_default();
+        let mut sorted = displays.clone();
+        sorted.sort();
+        list.retain(|p| {
+            let mut d: Vec<String> = parse_profiles(&json!([p]))[0].displays.clone();
+            d.sort();
+            d != sorted
+        });
+        list.push(json!({"name": name, "displays": displays, "optional": optional, "rules": rules, "internal": internal}));
+        self.store.data.insert("monitor_profiles".into(), Value::Array(list));
+        self.apply(previous, Some(tf("Profile “%1” saved", &[name])))
+    }
+
+    pub fn remove_monitor_profile(&mut self, index: usize) -> Res {
+        let previous = self.store.data.clone();
+        if let Some(Value::Array(list)) = self.store.data.get_mut("monitor_profiles") {
+            if index < list.len() {
+                list.remove(index);
+            }
+        }
+        self.apply(previous, None)
+    }
+
+    /// What Hyprland runs now, with the choices it can't report (variable
+    /// refresh "as for all displays") taken from what Kerma keeps.
     pub fn monitors(&self) -> Vec<Monitor> {
-        parse_monitors(&self.hyprctl(&["-j", "monitors", "all"]))
+        let stored = self.store.monitors();
+        let mut all = parse_monitors(&self.hyprctl(&["-j", "monitors", "all"]));
+        for m in &mut all {
+            if let Some(v) = stored.get(&m.output).and_then(|v| v.get("vrr")).and_then(Value::as_i64) {
+                m.vrr = v;
+            }
+        }
+        all
     }
 
     pub fn has_monitor_overrides(&self) -> bool {
@@ -177,12 +389,7 @@ impl Backend {
         let previous = self.store.data.clone();
         let mut stored = self.store.monitors();
         for c in configs {
-            let v = if c.disabled {
-                json!({"disabled": true})
-            } else {
-                json!({"mode": c.mode, "position": format!("{}x{}", c.x, c.y), "scale": c.scale, "transform": c.transform})
-            };
-            stored.insert(c.output.clone(), v);
+            stored.insert(c.output.clone(), stored_value(c));
         }
         self.store.set_monitors(stored);
         self.apply(previous, Some(t("Display settings saved")))
@@ -222,7 +429,23 @@ mod tests {
         snap(&mut m, 1, 1500.0, 30.0);
         assert_eq!((m[1].x, m[1].y), (1536, 0));
         assert_eq!((m[0].x, m[0].y), (0, 0));
-        assert!(expression(&m[0]).contains("transform = 0"));
-        assert!(expression(&m[1]).contains("transform = 1"));
+        assert!(expression(&m[0], 0).contains("transform = 0"));
+        assert!(expression(&m[1], 0).contains("transform = 1"));
+        assert!(expression(&m[0], 0).contains(r#"cm = "auto""#));
+        m[0].hdr = true;
+        let v = stored_value(&m[0]);
+        assert_eq!((v["bitdepth"].as_i64(), v["cm"].as_str()), (Some(10), Some("hdr")));
+        assert!(stored_value(&m[1]).get("vrr").is_none());
+        // A profile for the HDMI display that turns the laptop panel off.
+        let profiles = json!([{"name": "Desk", "displays": ["X"], "optional": [], "internal": {"eDP-1": "desc:BOE 0x0A1C"},
+            "rules": {"desc:BOE 0x0A1C": {"disabled": true}}}]);
+        let lua = profiles_lua(&profiles, &Default::default()).join("\n");
+        assert!(lua.contains(r#"rules = { { output = "desc:BOE 0x0A1C", disabled = true } }"#));
+        assert!(lua.contains(r#"local kerma_restore = { { output = "eDP-1", disabled = false } }"#));
+        let parsed = parse_profiles(&profiles);
+        m[1].description = "X".into();
+        assert_eq!(matching_profile(&parsed, &m), Some(0));
+        m[1].description = "Y".into();
+        assert_eq!(matching_profile(&parsed, &m), None);
     }
 }
