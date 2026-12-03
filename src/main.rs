@@ -2,6 +2,7 @@
 //! displays, window layouts, appearance, keyboard and mouse, sound, network,
 //! Bluetooth, the bar and plugins, security and system, in one window.
 
+mod access;
 mod apps;
 mod backend;
 mod bindings;

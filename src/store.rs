@@ -193,6 +193,12 @@ impl Store {
             }
             lines.push(String::new());
         }
+        let cursor = crate::access::cursor_lua(&Value::Object(self.object("cursor")));
+        if !cursor.is_empty() {
+            lines.push("-- Pointer".into());
+            lines.extend(cursor);
+            lines.push(String::new());
+        }
         let gestures = crate::devices::gestures_lua(&self.object("gestures"));
         if !gestures.is_empty() {
             lines.push("-- Touchpad gestures".into());
