@@ -111,6 +111,8 @@ pub fn css(colors: &Colors, font: &str, adw_minor: u32) -> String {
 .sidebar-heading { font-size: 0.8em; font-weight: bold; opacity: 0.55; margin: 4px 12px 2px 12px; }
 .sidebar-heading.not-first { margin-top: 14px; }
 .status-off { opacity: 0.6; }
+.search-hit { background-color: alpha(@accent_bg_color, 0.28); }
+row { transition: background-color 400ms ease-out; }
 "#,
     );
     out

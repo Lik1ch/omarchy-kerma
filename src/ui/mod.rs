@@ -2,7 +2,8 @@
 //! Pages are built fresh when opened, so they always show the current state.
 
 mod pages;
-pub mod widgets;
+mod search;
+mod widgets;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -141,11 +142,21 @@ impl Ctx {
         self.page_actions.borrow_mut().push((name.to_owned(), Rc::new(f)));
     }
 
-    fn page_action(&self, name: &str) {
+    /// Runs the open page's action; false when the page has none.
+    fn page_action(&self, name: &str) -> bool {
         let f = self.page_actions.borrow().iter().find(|(n, _)| n == name).map(|(_, f)| f.clone());
-        if let Some(f) = f {
-            f();
+        match f {
+            Some(f) => {
+                f();
+                true
+            }
+            None => false,
         }
+    }
+
+    /// The open page's widget.
+    pub fn page_widget(&self) -> Option<gtk::Widget> {
+        self.holder.child()
     }
 
     pub fn show_page(self: &Rc<Self>, index: usize) {
@@ -303,11 +314,25 @@ fn build(app: &adw::Application, start: Option<String>, item: Option<String>) ->
     sidebar.add_css_class("navigation-sidebar");
     sidebar.set_selection_mode(gtk::SelectionMode::Single);
     let side_scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&sidebar).vexpand(true).build();
+    // Search over every page's settings; its results stand in for the list.
+    let search_entry = gtk::SearchEntry::builder().placeholder_text(t("Search settings")).build();
+    search_entry.set_margin_start(10);
+    search_entry.set_margin_end(10);
+    search_entry.set_margin_bottom(6);
+    let results = gtk::ListBox::new();
+    results.add_css_class("navigation-sidebar");
+    let results_scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&results).vexpand(true).build();
+    let side_stack = gtk::Stack::new();
+    side_stack.add_named(&side_scroll, Some("pages"));
+    side_stack.add_named(&results_scroll, Some("results"));
+    let side_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    side_box.append(&search_entry);
+    side_box.append(&side_stack);
     let side_header = adw::HeaderBar::new();
     side_header.set_title_widget(Some(&adw::WindowTitle::new(&t("Settings"), "Omarchy")));
     let side_view = adw::ToolbarView::new();
     side_view.add_top_bar(&side_header);
-    side_view.set_content(Some(&side_scroll));
+    side_view.set_content(Some(&side_box));
     let help_label = gtk::Label::new(Some(&t("F1 — help")));
     help_label.add_css_class("dim-label");
     help_label.add_css_class("caption");
@@ -387,7 +412,8 @@ fn build(app: &adw::Application, start: Option<String>, item: Option<String>) ->
     let c = ctx.clone();
     refresh.connect_clicked(move |_| c.reload());
 
-    install_shortcuts(&ctx, app);
+    search::install(&ctx, &search_entry, &side_stack, &results);
+    install_shortcuts(&ctx, app, &search_entry);
 
     // Follow the Omarchy language and theme while open.
     let monitors: Rc<RefCell<Vec<gio::FileMonitor>>> = Rc::new(RefCell::new(Vec::new()));
@@ -422,7 +448,7 @@ fn build(app: &adw::Application, start: Option<String>, item: Option<String>) ->
     ctx
 }
 
-fn install_shortcuts(ctx: &Rc<Ctx>, app: &adw::Application) {
+fn install_shortcuts(ctx: &Rc<Ctx>, app: &adw::Application, search_entry: &gtk::SearchEntry) {
     let add = |name: &str, accels: &[&str], f: Box<dyn Fn()>| {
         let action = gio::SimpleAction::new(name, None);
         action.connect_activate(move |_, _| f());
@@ -444,11 +470,43 @@ fn install_shortcuts(ctx: &Rc<Ctx>, app: &adw::Application) {
     let c = ctx.clone();
     add("help", &["F1"], Box::new(move || show_help(&c)));
     let c = ctx.clone();
-    add("find", &["<Ctrl>f"], Box::new(move || c.page_action("find")));
+    let e = search_entry.clone();
+    add(
+        "find",
+        &["<Ctrl>f"],
+        Box::new(move || {
+            // Pages with a list of their own search it; elsewhere, all settings.
+            if !c.page_action("find") {
+                c.split.set_show_content(false);
+                e.grab_focus();
+            }
+        }),
+    );
+    let (c, e) = (ctx.clone(), search_entry.clone());
+    add(
+        "find-all",
+        &["<Ctrl><Shift>f", "<Ctrl>k"],
+        Box::new(move || {
+            c.split.set_show_content(false);
+            e.grab_focus();
+        }),
+    );
     let c = ctx.clone();
-    add("new", &["<Ctrl>n"], Box::new(move || c.page_action("new")));
+    add(
+        "new",
+        &["<Ctrl>n"],
+        Box::new(move || {
+            c.page_action("new");
+        }),
+    );
     let c = ctx.clone();
-    add("back", &["<Alt>Left"], Box::new(move || c.page_action("back")));
+    add(
+        "back",
+        &["<Alt>Left"],
+        Box::new(move || {
+            c.page_action("back");
+        }),
+    );
     for i in 0..9.min(ctx.pages.len()) {
         let c = ctx.clone();
         add(&format!("page-{i}"), &[&format!("<Alt>{}", i + 1)], Box::new(move || c.show_page(i)));
@@ -460,6 +518,7 @@ fn show_help(ctx: &Rc<Ctx>) {
         ("Alt + 1…9", t("Go to a page")),
         ("Ctrl + PgUp / PgDn", t("Previous / next page")),
         ("Ctrl + F", t("Search bindings")),
+        ("Ctrl + K", t("Search settings")),
         ("Ctrl + N", t("New binding")),
         ("Ctrl + R", t("Refresh")),
         ("F1", t("This help")),
