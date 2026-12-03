@@ -28,12 +28,97 @@ fn page(ctx: &Rc<Ctx>, (sinks, sources, streams, cards): Data) -> gtk::Widget {
     let p = w::page("", "");
     devices(ctx, &w::group(&p, &t("Output")), true, &sinks);
     apps(ctx, &w::group(&p, &t("Apps")), &streams, &sinks);
-    devices(ctx, &w::group(&p, &t("Input (microphones)")), false, &sources);
+    let inputs = w::group(&p, &t("Input (microphones)"));
+    devices(ctx, &inputs, false, &sources);
+    if !sources.is_empty() {
+        mic_test(&inputs);
+    }
     if !cards.is_empty() {
         profiles(ctx, &w::group(&p, &t("Sound cards and headsets")), &cards);
     }
+    effects(ctx, &w::group(&p, &t("Equalizer and effects")));
     watch_streams(ctx, &p, signature(&streams));
     p.upcast()
+}
+
+/// A level bar for the default microphone. It records only while the
+/// switch is on, so the microphone isn't shown as in use for nothing.
+fn mic_test(g: &adw::PreferencesGroup) {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::Arc;
+    let r = w::row(&t("Test the microphone"), &t("Speak: the bar shows how loud the microphone hears you."));
+    let bar = gtk::LevelBar::for_interval(0.0, 1.0);
+    bar.set_width_request(200);
+    bar.set_valign(gtk::Align::Center);
+    bar.set_visible(false);
+    bar.add_offset_value("low", 0.6);
+    bar.add_offset_value("high", 0.9);
+    bar.add_offset_value("full", 1.0);
+    let switch = gtk::Switch::new();
+    switch.set_valign(gtk::Align::Center);
+    r.add_suffix(&bar);
+    r.add_suffix(&switch);
+    r.set_activatable_widget(Some(&switch));
+    let child: Rc<std::cell::RefCell<Option<std::process::Child>>> = Rc::default();
+    let level = Arc::new(AtomicU32::new(0));
+    switch.connect_active_notify(move |s| {
+        if let Some(mut c) = child.borrow_mut().take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+        bar.set_visible(s.is_active());
+        if !s.is_active() {
+            return;
+        }
+        *child.borrow_mut() = crate::audio_extra::start_meter(level.clone());
+        let (b, l, sw, ch) = (bar.downgrade(), level.clone(), s.downgrade(), child.clone());
+        let mut shown = 0.0f64;
+        glib::timeout_add_local(Duration::from_millis(50), move || {
+            let (Some(b), Some(sw)) = (b.upgrade(), sw.upgrade()) else { return glib::ControlFlow::Break };
+            // Leaving the page, or switching off, stops recording.
+            if !sw.is_active() || b.root().is_none() {
+                if let Some(mut c) = ch.borrow_mut().take() {
+                    let _ = c.kill();
+                    let _ = c.wait();
+                }
+                return glib::ControlFlow::Break;
+            }
+            let now = f32::from_bits(l.load(Ordering::Relaxed)) as f64;
+            // Rises at once, falls gently, like a real meter.
+            shown = if now > shown { now } else { shown * 0.85 + now * 0.15 };
+            b.set_value(shown.clamp(0.0, 1.0));
+            glib::ControlFlow::Continue
+        });
+    });
+    g.add(&r);
+}
+
+/// EasyEffects adds an equalizer, noise reduction and other effects to
+/// PipeWire; Kerma installs it, opens it and switches its presets.
+fn effects(ctx: &Rc<Ctx>, g: &adw::PreferencesGroup) {
+    use crate::audio_extra as ee;
+    if !ee::easyeffects_installed() {
+        let c = ctx.clone();
+        g.add(&w::button_row(&t("EasyEffects"), &t("An equalizer, noise reduction for the microphone and other effects for all sound."), &t("Install"), move || {
+            let r = ee::install_easyeffects();
+            c.notify(&r);
+        }));
+        return;
+    }
+    let c = ctx.clone();
+    g.add(&w::button_row(&t("EasyEffects"), &t("An equalizer, noise reduction for the microphone and other effects for all sound."), &t("Open"), move || {
+        let r = ee::open_easyeffects();
+        c.notify(&r);
+    }));
+    let presets = ee::easyeffects_presets();
+    if !presets.is_empty() {
+        let c = ctx.clone();
+        let names = presets.clone();
+        g.add(&w::combo_row(&t("Output preset"), &t("Presets are made and saved in EasyEffects."), &presets, None, move |i| {
+            let n = names[i].clone();
+            c.run_then(move || ee::load_preset(&n), |_| {});
+        }));
+    }
 }
 
 /// Programs start and stop playing while the page is open: look again every

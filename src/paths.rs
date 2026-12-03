@@ -18,6 +18,10 @@ pub fn config_home() -> PathBuf {
     xdg("XDG_CONFIG_HOME", ".config")
 }
 
+pub fn data_home() -> PathBuf {
+    xdg("XDG_DATA_HOME", ".local/share")
+}
+
 pub fn state_home() -> PathBuf {
     xdg("XDG_STATE_HOME", ".local/state")
 }

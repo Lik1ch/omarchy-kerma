@@ -5,6 +5,7 @@
 mod about;
 mod access;
 mod apps;
+mod audio_extra;
 mod backend;
 mod bindings;
 mod bluetooth;

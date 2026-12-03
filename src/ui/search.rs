@@ -51,6 +51,7 @@ pub const INDEX: &[(&str, &str)] = &[
     ("system", "System snapshots"), ("system", "Make a snapshot now"),
     ("system", "About this computer"), ("system", "Recent updates"),
     ("storage", "Drives"), ("storage", "Printers"), ("storage", "Add a printer…"),
+    ("sound", "Test the microphone"), ("sound", "Equalizer and effects"),
     ("system", "Time zone"), ("system", "Set the time automatically"), ("system", "Clock on the bar"), ("system", "Do not disturb"), ("system", "Language of this app"),
     ("system", "Omarchy language"), ("system", "Update Omarchy"), ("system", "Kerma's settings file"),
 ];
