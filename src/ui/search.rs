@@ -49,6 +49,7 @@ pub const INDEX: &[(&str, &str)] = &[
     ("system", "Screenshots folder"), ("system", "Screen recordings folder"),
     ("system", "Move the settings to another computer"),
     ("system", "System snapshots"), ("system", "Make a snapshot now"),
+    ("system", "About this computer"), ("system", "Recent updates"),
     ("system", "Time zone"), ("system", "Set the time automatically"), ("system", "Clock on the bar"), ("system", "Do not disturb"), ("system", "Language of this app"),
     ("system", "Omarchy language"), ("system", "Update Omarchy"), ("system", "Kerma's settings file"),
 ];

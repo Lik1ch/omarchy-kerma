@@ -21,6 +21,8 @@ struct Data {
     examples: Vec<String>,
     snapshots: bool,
     systemd_boot: bool,
+    hardware: crate::about::Hardware,
+    updates: Vec<crate::about::Update>,
 }
 
 pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
@@ -37,6 +39,8 @@ pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
             examples: clock::FORMATS.iter().map(|(_, f)| clock::example(f)).collect(),
             snapshots: crate::snapshots::available(),
             systemd_boot: crate::snapshots::systemd_boot(),
+            hardware: crate::about::hardware(),
+            updates: crate::about::updates(10),
         },
         page,
     )
@@ -131,6 +135,7 @@ fn page(ctx: &Rc<Ctx>, d: Data) -> gtk::Widget {
     if d.snapshots {
         snapshots(ctx, &p, d.systemd_boot);
     }
+    about(&p, &d.hardware, &d.updates);
 
     let g = w::group(&p, &t("Updates and files"));
     let c = ctx.clone();
@@ -274,4 +279,51 @@ fn snapshots(ctx: &Rc<Ctx>, p: &adw::PreferencesPage, systemd_boot: bool) {
         });
     });
     g.add(&list);
+}
+
+fn about(p: &adw::PreferencesPage, hw: &crate::about::Hardware, updates: &[crate::about::Update]) {
+    let g = w::group(p, &t("About this computer"));
+    let mut facts: Vec<(String, String)> = Vec::new();
+    if !hw.model.is_empty() {
+        facts.push((t("Model"), hw.model.clone()));
+    }
+    facts.push((t("Processor"), hw.cpu.clone()));
+    for gpu in &hw.gpus {
+        facts.push((t("Graphics"), gpu.clone()));
+    }
+    facts.push((t("Memory"), tf("%1 GB", &[&hw.memory_gb.to_string()])));
+    facts.push((t("Disk"), hw.disk.clone()));
+    for (k, v) in facts.into_iter().filter(|f| !f.1.is_empty()) {
+        let r = w::row(&k, "");
+        let l = w::dim(&v);
+        l.set_selectable(true);
+        // A wrapped label asks for almost no width, so only long values wrap.
+        let len = v.chars().count() as i32;
+        l.set_wrap(len > 40);
+        l.set_width_chars(len.min(40));
+        l.set_max_width_chars(40);
+        l.set_justify(gtk::Justification::Right);
+        l.set_xalign(1.0);
+        r.add_suffix(&l);
+        g.add(&r);
+    }
+    if !updates.is_empty() {
+        let g = w::group(p, &t("Recent updates"));
+        for u in updates {
+            let e = adw::ExpanderRow::builder().title(&u.date).subtitle(tf("%1 packages", &[&u.packages.len().to_string()])).build();
+            // Long lists stay readable: one row of names and versions.
+            let text: Vec<String> = u.packages.iter().map(|(n, v)| format!("{n}  {v}")).collect();
+            let l = gtk::Label::new(Some(&text.join("\n")));
+            l.set_xalign(0.0);
+            l.set_selectable(true);
+            l.add_css_class("dim-label");
+            l.add_css_class("monospace");
+            l.set_margin_top(8);
+            l.set_margin_bottom(8);
+            l.set_margin_start(12);
+            l.set_margin_end(12);
+            e.add_row(&l);
+            g.add(&e);
+        }
+    }
 }
