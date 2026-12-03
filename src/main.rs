@@ -6,6 +6,7 @@ mod apps;
 mod backend;
 mod bindings;
 mod bluetooth;
+mod devices;
 mod i18n;
 mod keys;
 mod monitors;

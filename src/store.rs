@@ -193,6 +193,19 @@ impl Store {
             }
             lines.push(String::new());
         }
+        let gestures = crate::devices::gestures_lua(&self.object("gestures"));
+        if !gestures.is_empty() {
+            lines.push("-- Touchpad gestures".into());
+            lines.extend(gestures);
+            lines.push(String::new());
+        }
+        let devices: Vec<String> =
+            self.object("devices").iter().map(|(n, d)| crate::devices::device_lua(n, d)).filter(|l| !l.is_empty()).collect();
+        if !devices.is_empty() {
+            lines.push("-- Single mice and touchpads".into());
+            lines.extend(devices);
+            lines.push(String::new());
+        }
         let rules: Vec<String> =
             crate::rules::from_values(&self.window_rules()).iter().map(crate::rules::rule_lua).filter(|l| !l.is_empty()).collect();
         if !rules.is_empty() {

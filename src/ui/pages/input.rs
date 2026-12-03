@@ -1,10 +1,13 @@
 //! Keyboard and mouse: layouts and how to switch them, key repeat, mouse
-//! and touchpad.
+//! and touchpad, touchpad gestures, and settings for single devices.
 
 use std::rc::Rc;
 
 use adw::prelude::*;
+use gtk::glib;
 use serde_json::json;
+
+use crate::devices;
 
 use crate::i18n::t;
 use crate::system::{self, Layout, KNOWN_LAYOUTS};
@@ -97,7 +100,90 @@ pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
     w::option_slider(ctx, &g, &t("Scroll speed"), "input:touchpad:scroll_factor", "", Slider::range(0.1, 2.0, 0.05, 2));
     let c = ctx.clone();
     g.add(&w::button_row(&t("Touchpad"), "", &t("Turn on / off"), move || c.run_then(|| system::omarchy_toggle("touchpad"), |_| {})));
+
+    let pointers = ctx.backend.borrow().pointers();
+    if pointers.iter().any(|p| p.touchpad) {
+        gestures(ctx, &w::group(&p, &t("Gestures")));
+    }
+    if !pointers.is_empty() {
+        devices(ctx, &w::group(&p, &t("Devices")), &pointers);
+    }
     p.upcast()
+}
+
+fn gesture_title(fingers: u8, direction: &str) -> String {
+    match (fingers, direction) {
+        (3, "left") => t("Three fingers left"),
+        (3, "right") => t("Three fingers right"),
+        (3, "up") => t("Three fingers up"),
+        (3, "down") => t("Three fingers down"),
+        (4, "left") => t("Four fingers left"),
+        (4, "right") => t("Four fingers right"),
+        (4, "down") => t("Four fingers down"),
+        _ => format!("{fingers} {direction}"),
+    }
+}
+
+fn gestures(ctx: &Rc<Ctx>, g: &adw::PreferencesGroup) {
+    g.set_description(Some(&t("What swiping on the touchpad does. Omarchy's own gestures are the default.")));
+    let overrides = ctx.backend.borrow().gesture_overrides();
+    let labels: Vec<String> = devices::ACTIONS.iter().map(|a| devices::action_title(a)).collect();
+    for (fingers, direction, default) in devices::GESTURES {
+        let current = overrides.get(&devices::gesture_key(*fingers, direction)).and_then(|v| v.as_str()).unwrap_or(default);
+        let subtitle = if current == *default { String::new() } else { crate::i18n::tf("By default: %1", &[&devices::action_title(default)]) };
+        let (c, f, d) = (ctx.clone(), *fingers, *direction);
+        g.add(&w::combo_row(&gesture_title(*fingers, direction), &subtitle, &labels, devices::ACTIONS.iter().position(|a| *a == current), move |i| {
+            let r = c.backend.borrow_mut().set_gesture(f, d, devices::ACTIONS[i]);
+            c.notify(&r);
+            let c2 = c.clone();
+            glib::idle_add_local_once(move || c2.reload());
+        }));
+    }
+}
+
+/// A choice that can follow the general setting: index 0 is "as for all".
+fn device_choice(ctx: &Rc<Ctx>, name: &str, key: &'static str, title: &str, current: Option<&serde_json::Value>, values: Vec<(serde_json::Value, String)>) -> adw::ComboRow {
+    let mut labels = vec![t("As for all devices")];
+    labels.extend(values.iter().map(|v| v.1.clone()));
+    let sel = current.and_then(|c| values.iter().position(|v| v.0 == *c)).map(|i| i + 1).unwrap_or(0);
+    let (c, n) = (ctx.clone(), name.to_owned());
+    w::combo_row(title, "", &labels, Some(sel), move |i| {
+        let v = if i == 0 { None } else { values.get(i - 1).map(|v| v.0.clone()) };
+        let r = c.backend.borrow_mut().set_device(&n, key, v);
+        c.notify(&r);
+    })
+}
+
+fn devices(ctx: &Rc<Ctx>, g: &adw::PreferencesGroup, pointers: &[devices::Pointer]) {
+    g.set_description(Some(&t("Settings for one mouse or touchpad. Anything left as for all devices follows the settings above.")));
+    let settings = ctx.backend.borrow().device_settings();
+    for p in pointers {
+        let own = settings.get(&p.name);
+        let e = adw::ExpanderRow::builder().title(glib::markup_escape_text(&p.name)).subtitle(if p.touchpad { t("Touchpad") } else { t("Mouse") }).build();
+        if own.is_some() {
+            e.add_suffix(&w::status(true, &t("Own settings"), ""));
+        }
+        let get = |k: &str| own.and_then(|o| o.get(k));
+        let sens: Vec<(serde_json::Value, String)> = [-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0]
+            .iter()
+            .map(|v: &f64| (json!(v), if *v > 0.0 { format!("+{v:.2}") } else { format!("{v:.2}") }))
+            .collect();
+        e.add_row(&device_choice(ctx, &p.name, "sensitivity", &t("Sensitivity"), get("sensitivity"), sens));
+        e.add_row(&device_choice(
+            ctx,
+            &p.name,
+            "accel_profile",
+            &t("Acceleration"),
+            get("accel_profile"),
+            vec![(json!("adaptive"), t("Adaptive")), (json!("flat"), t("None (flat)"))],
+        ));
+        let on_off = || vec![(json!(true), t("On")), (json!(false), t("Off"))];
+        e.add_row(&device_choice(ctx, &p.name, "natural_scroll", &t("Natural scrolling"), get("natural_scroll"), on_off()));
+        if !p.touchpad {
+            e.add_row(&device_choice(ctx, &p.name, "left_handed", &t("Left-handed mouse"), get("left_handed"), on_off()));
+        }
+        g.add(&e);
+    }
 }
 
 /// Caps Lock choices keep whatever layout-switch option is set.
