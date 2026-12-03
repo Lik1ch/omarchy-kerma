@@ -14,6 +14,7 @@ mod paths;
 mod plugins;
 mod power;
 mod proc;
+mod rules;
 mod security;
 mod store;
 mod system;

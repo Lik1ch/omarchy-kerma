@@ -94,6 +94,12 @@ impl Store {
     pub fn set_bindings(&mut self, v: Vec<Value>) {
         self.data.insert("bindings".into(), Value::Array(v));
     }
+    pub fn window_rules(&self) -> Vec<Value> {
+        self.data.get("window_rules").and_then(Value::as_array).cloned().unwrap_or_default()
+    }
+    pub fn set_window_rules(&mut self, v: Vec<Value>) {
+        self.data.insert("window_rules".into(), Value::Array(v));
+    }
 
     pub fn is_required(&self) -> bool {
         static RE: OnceLock<Regex> = OnceLock::new();
@@ -185,6 +191,13 @@ impl Store {
                     _ => {}
                 }
             }
+            lines.push(String::new());
+        }
+        let rules: Vec<String> =
+            crate::rules::from_values(&self.window_rules()).iter().map(crate::rules::rule_lua).filter(|l| !l.is_empty()).collect();
+        if !rules.is_empty() {
+            lines.push("-- Window rules".into());
+            lines.extend(rules);
             lines.push(String::new());
         }
         let autostart: Vec<String> = self

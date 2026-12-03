@@ -23,8 +23,8 @@ pub struct PageDef {
     pub build: fn(&Rc<Ctx>) -> gtk::Widget,
 }
 
-pub const PAGE_IDS: [&str; 13] =
-    ["look", "layout", "bar", "keys", "displays", "input", "sound", "power", "network", "bluetooth", "apps", "security", "system"];
+pub const PAGE_IDS: [&str; 14] =
+    ["look", "layout", "rules", "bar", "keys", "displays", "input", "sound", "power", "network", "bluetooth", "apps", "security", "system"];
 
 fn page_defs() -> Vec<PageDef> {
     use pages::*;
@@ -32,6 +32,7 @@ fn page_defs() -> Vec<PageDef> {
     vec![
         p("Desktop", "look", "Appearance", "preferences-desktop-appearance-symbolic", look::build as fn(&Rc<Ctx>) -> gtk::Widget),
         p("Desktop", "layout", "Window layout", "view-grid-symbolic", layout::build),
+        p("Desktop", "rules", "Window rules", "preferences-system-windows-symbolic", rules::build),
         p("Desktop", "bar", "Bar and plugins", "application-x-addon-symbolic", bar::build),
         p("Desktop", "keys", "Key bindings", "input-keyboard-symbolic", keys::build),
         p("Devices", "displays", "Displays", "video-display-symbolic", displays::build),
@@ -499,7 +500,11 @@ fn screenshots(ctx: &Rc<Ctx>, dir: String, only: bool) {
         let c = ctx.clone();
         glib::timeout_add_local_once(Duration::from_millis(3000), move || {
             save_window(&c, &format!("{dir}/{}.png", c.pages[c.current.get()].id));
-            c.window.close();
+            // A dialog left open would hold the window: quit outright.
+            match c.window.application() {
+                Some(app) => app.quit(),
+                None => c.window.close(),
+            }
         });
         return;
     }
