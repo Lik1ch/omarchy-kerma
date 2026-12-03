@@ -95,11 +95,14 @@ fn pick_app(ctx: &Rc<Ctx>) {
 
     let choose = {
         let (c, d) = (ctx.clone(), d.clone());
-        Rc::new(move |class: String, name: String, icon_name: String| {
+        Rc::new(move |class: String, name: String, icon_name: String, app_id: String| {
             d.close();
             let existing = c.backend.borrow().window_rules().into_iter().find(|r| r.class == class);
             let is_new = existing.is_none();
-            let rule = existing.unwrap_or(Rule { class, name, icon: icon_name, center: true, ..Default::default() });
+            let mut rule = existing.unwrap_or(Rule { class, name, icon: icon_name, center: true, ..Default::default() });
+            if rule.app.is_empty() {
+                rule.app = app_id;
+            }
             editor(&c, rule, is_new);
         })
     };
@@ -110,7 +113,7 @@ fn pick_app(ctx: &Rc<Ctx>) {
     entry.connect_apply(move |e| {
         let class = e.text().trim().to_owned();
         if !class.is_empty() {
-            ch(class.clone(), class, String::new());
+            ch(class.clone(), class, String::new(), String::new());
         }
     });
     manual.add(&entry);
@@ -130,6 +133,7 @@ fn pick_app(ctx: &Rc<Ctx>) {
             let app = list.iter().find(|a| class_of(a).eq_ignore_ascii_case(&o.class));
             let name = app.map(|a| a.name.clone()).unwrap_or_else(|| o.class.clone());
             let icon_name = app.map(|a| a.icon.clone()).unwrap_or_default();
+            let app_id = app.map(|a| a.id.clone()).unwrap_or_default();
             let mut sub = o.class.clone();
             if known2.contains(&o.class) {
                 sub = tf("%1 · has a rule", &[&sub]);
@@ -138,7 +142,7 @@ fn pick_app(ctx: &Rc<Ctx>) {
             r.add_prefix(&icon(&icon_name, 32));
             r.set_activatable(true);
             let (ch, class) = (ch3.clone(), o.class.clone());
-            r.connect_activated(move |_| ch(class.clone(), name.clone(), icon_name.clone()));
+            r.connect_activated(move |_| ch(class.clone(), name.clone(), icon_name.clone(), app_id.clone()));
             g_open2.add(&r);
         }
         if open.is_empty() {
@@ -149,8 +153,8 @@ fn pick_app(ctx: &Rc<Ctx>) {
             let r = w::row(&a.name, &class);
             r.add_prefix(&icon(&a.icon, 32));
             r.set_activatable(true);
-            let (ch, name, icon_name) = (ch2.clone(), a.name.clone(), a.icon.clone());
-            r.connect_activated(move |_| ch(class.clone(), name.clone(), icon_name.clone()));
+            let (ch, name, icon_name, app_id) = (ch2.clone(), a.name.clone(), a.icon.clone(), a.id.clone());
+            r.connect_activated(move |_| ch(class.clone(), name.clone(), icon_name.clone(), app_id.clone()));
             gc.add(&r);
         }
     });
@@ -220,6 +224,15 @@ fn editor(ctx: &Rc<Ctx>, rule: Rule, is_new: bool) {
     g.add(&workspace);
     g.add(&silent);
     g.add(&monitor);
+    // With a workspace picked, this opens the program there at every login.
+    let started = !rule.app.is_empty() && ctx.backend.borrow().autostart().contains(&rule.app);
+    let login = adw::SwitchRow::builder()
+        .title(t("Start when you log in"))
+        .subtitle(t("Together with a workspace, the program is waiting there after every login."))
+        .active(started)
+        .visible(!rule.app.is_empty())
+        .build();
+    g.add(&login);
 
     let g = w::group(&page, &t("More"));
     let mut op_labels = vec![t("As in the theme")];
@@ -268,8 +281,9 @@ fn editor(ctx: &Rc<Ctx>, rule: Rule, is_new: bool) {
         let o = opacity.selected() as usize;
         r.opacity = if o == 0 { None } else { OPACITIES.get(o - 1).copied() };
         r.awake = awake.is_active();
+        let autostart = (login.is_visible() && login.is_active() != started).then(|| login.is_active());
         d2.close();
-        let res = c.backend.borrow_mut().save_window_rule(r);
+        let res = c.backend.borrow_mut().save_window_rule(r, autostart);
         c.notify(&res);
         let c2 = c.clone();
         glib::idle_add_local_once(move || c2.reload());

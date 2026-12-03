@@ -594,6 +594,7 @@
   "This plugin is part of Omarchy and can't be removed.": "Ez a bővítmény az Omarchy része, nem távolítható el.",
   "Tiling": "Csempézés",
   "To use it again, it has to be paired again.": "Ha újra használni szeretnéd, újra párosítani kell.",
+  "Together with a workspace, the program is waiting there after every login.": "Munkaterülettel együtt a program minden bejelentkezés után ott várja.",
   "Toggle": "Váltás",
   "Too fast, try again": "Túl gyors, próbáld újra",
   "Touch the fingerprint sensor": "Érintsd meg az ujjlenyomat-olvasót",

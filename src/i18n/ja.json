@@ -594,6 +594,7 @@
   "This plugin is part of Omarchy and can't be removed.": "このプラグインは Omarchy の一部なので削除できません。",
   "Tiling": "タイル",
   "To use it again, it has to be paired again.": "再び使うには、もう一度ペアリングする必要があります。",
+  "Together with a workspace, the program is waiting there after every login.": "ワークスペースと組み合わせると、ログインのたびにプログラムがそこで待っています。",
   "Toggle": "切り替え",
   "Too fast, try again": "速すぎます。もう一度お試しください",
   "Touch the fingerprint sensor": "指紋センサーに触れてください",

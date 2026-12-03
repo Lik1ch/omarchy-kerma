@@ -16,6 +16,8 @@ pub struct Rule {
     /// What to call it, from its desktop entry or window.
     pub name: String,
     pub icon: String,
+    /// The desktop file, when known: lets the program start at login.
+    pub app: String,
     pub float: bool,
     pub center: bool,
     pub size: Option<(i64, i64)>,
@@ -122,7 +124,7 @@ pub fn summary(r: &Rule) -> String {
 impl Rule {
     pub fn to_value(&self) -> Value {
         json!({
-            "class": self.class, "name": self.name, "icon": self.icon,
+            "class": self.class, "name": self.name, "icon": self.icon, "app": self.app,
             "float": self.float, "center": self.center,
             "size": self.size.map(|(w, h)| json!([w, h])),
             "workspace": self.workspace, "silent": self.silent, "monitor": self.monitor,
@@ -138,6 +140,7 @@ impl Rule {
             class: s("class"),
             name: s("name"),
             icon: s("icon"),
+            app: s("app"),
             float: b("float"),
             center: b("center"),
             size,
@@ -190,9 +193,20 @@ impl Backend {
         all.iter().filter_map(|m| m.get("name").and_then(Value::as_str).map(str::to_owned)).collect()
     }
 
-    /// Adds or replaces the rule for its class.
-    pub fn save_window_rule(&mut self, rule: Rule) -> Res {
+    /// Adds or replaces the rule for its class; `autostart` also turns
+    /// starting the program at login on or off, in the same write.
+    pub fn save_window_rule(&mut self, rule: Rule, autostart: Option<bool>) -> Res {
         let previous = self.store.data.clone();
+        if let Some(on) = autostart {
+            if crate::apps::valid_id(&rule.app) {
+                let mut list = self.autostart();
+                list.retain(|i| i != &rule.app);
+                if on {
+                    list.push(rule.app.clone());
+                }
+                self.store.data.insert("autostart".into(), json!(list));
+            }
+        }
         let mut rules = self.window_rules();
         let name = rule.name.clone();
         match rules.iter_mut().find(|r| r.class == rule.class) {
@@ -221,6 +235,7 @@ mod tests {
         assert_eq!(class_pattern("org.gnome.Nautilus"), r"^(org\.gnome\.Nautilus)$");
         let r = Rule {
             class: "obsidian".into(),
+            app: "obsidian.desktop".into(),
             float: true,
             center: true,
             size: Some((1100, 700)),

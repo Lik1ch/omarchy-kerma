@@ -594,6 +594,7 @@
   "This plugin is part of Omarchy and can't be removed.": "Tämä laajennus kuuluu Omarchyyn eikä sitä voi poistaa.",
   "Tiling": "Tiilitys",
   "To use it again, it has to be paired again.": "Jotta voit käyttää sitä taas, se on pariliitettävä uudelleen.",
+  "Together with a workspace, the program is waiting there after every login.": "Työtilan kanssa ohjelma odottaa siellä jokaisen kirjautumisen jälkeen.",
   "Toggle": "Vaihda",
   "Too fast, try again": "Liian nopeasti, yritä uudelleen",
   "Touch the fingerprint sensor": "Kosketa sormenjälkilukijaa",

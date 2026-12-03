@@ -594,6 +594,7 @@
 "This plugin is part of Omarchy and can't be removed.",
 "Tiling",
 "To use it again, it has to be paired again.",
+"Together with a workspace, the program is waiting there after every login.",
 "Toggle",
 "Too fast, try again",
 "Touch the fingerprint sensor",

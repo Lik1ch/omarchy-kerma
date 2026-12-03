@@ -594,6 +594,7 @@
   "This plugin is part of Omarchy and can't be removed.": "此插件是 Omarchy 的一部分，无法移除。",
   "Tiling": "平铺",
   "To use it again, it has to be paired again.": "要再次使用，需要重新配对。",
+  "Together with a workspace, the program is waiting there after every login.": "配合工作区设置，每次登录后程序都已在那里等候。",
   "Toggle": "切换",
   "Too fast, try again": "太快了，请重试",
   "Touch the fingerprint sensor": "触摸指纹传感器",

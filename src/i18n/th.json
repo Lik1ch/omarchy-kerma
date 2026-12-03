@@ -594,6 +594,7 @@
   "This plugin is part of Omarchy and can't be removed.": "ปลั๊กอินนี้เป็นส่วนหนึ่งของ Omarchy เอาออกไม่ได้",
   "Tiling": "กระเบื้อง",
   "To use it again, it has to be paired again.": "หากจะใช้อีก ต้องจับคู่ใหม่",
+  "Together with a workspace, the program is waiting there after every login.": "เมื่อกำหนดพื้นที่ทำงานไว้ด้วย โปรแกรมจะรออยู่ที่นั่นหลังเข้าสู่ระบบทุกครั้ง",
   "Toggle": "สลับ",
   "Too fast, try again": "เร็วเกินไป ลองอีกครั้ง",
   "Touch the fingerprint sensor": "แตะเซนเซอร์ลายนิ้วมือ",
