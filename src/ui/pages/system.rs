@@ -82,6 +82,8 @@ fn page(ctx: &Rc<Ctx>, d: Data) -> gtk::Widget {
         }));
     }
 
+    capture_folders(ctx, &p);
+
     let g = w::group(&p, &t("Language"));
     // The app's own language: Omarchy's, or one of the catalogs.
     let mut app_names = vec![t("Same as Omarchy")];
@@ -132,4 +134,38 @@ fn page(ctx: &Rc<Ctx>, d: Data) -> gtk::Widget {
     let shown = crate::paths::tilde(&lua);
     g.add(&w::button_row(&t("Kerma's settings file"), &shown, &t("Open"), move || system::open_path(&lua)));
     p.upcast()
+}
+
+fn capture_folders(ctx: &Rc<Ctx>, p: &adw::PreferencesPage) {
+    let g = w::group(p, &t("Screenshots and recordings"));
+    for (key, title) in [("screenshots", t("Screenshots folder")), ("recordings", t("Screen recordings folder"))] {
+        let (dir, chosen) = ctx.backend.borrow().capture_folder(key);
+        let r = w::row(&title, &dir.to_string_lossy());
+        let d2 = dir.clone();
+        r.add_suffix(&w::icon_button("folder-open-symbolic", &t("Open"), move || {
+            let _ = std::fs::create_dir_all(&d2);
+            let _ = std::process::Command::new("xdg-open").arg(&d2).spawn();
+        }));
+        if chosen {
+            let c = ctx.clone();
+            r.add_suffix(&w::icon_button("edit-undo-symbolic", &t("Restore the default"), move || {
+                let r = c.backend.borrow_mut().set_capture_folder(key, None);
+                c.notify(&r);
+                c.reload();
+            }));
+        }
+        let c = ctx.clone();
+        r.add_suffix(&w::button(&t("Choose…"), move || {
+            let dialog = gtk::FileDialog::builder().title(t("Choose a folder")).initial_folder(&gtk::gio::File::for_path(&dir)).build();
+            let c2 = c.clone();
+            dialog.select_folder(Some(&c.window), gtk::gio::Cancellable::NONE, move |res| {
+                if let Some(path) = res.ok().and_then(|f| f.path()) {
+                    let r = c2.backend.borrow_mut().set_capture_folder(key, Some(&path.to_string_lossy()));
+                    c2.notify(&r);
+                    c2.reload();
+                }
+            });
+        }));
+        g.add(&r);
+    }
 }

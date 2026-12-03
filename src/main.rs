@@ -7,6 +7,7 @@ mod apps;
 mod backend;
 mod bindings;
 mod bluetooth;
+mod capture;
 mod clock;
 mod devices;
 mod i18n;

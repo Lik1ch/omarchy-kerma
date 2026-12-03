@@ -46,6 +46,7 @@ pub const INDEX: &[(&str, &str)] = &[
     ("access", "Pointer size"), ("access", "Pointer style"), ("access", "Screen magnifier"), ("access", "Text size"),
     ("access", "High contrast"),
     ("system", "Night light"),
+    ("system", "Screenshots folder"), ("system", "Screen recordings folder"),
     ("system", "Time zone"), ("system", "Set the time automatically"), ("system", "Clock on the bar"), ("system", "Do not disturb"), ("system", "Language of this app"),
     ("system", "Omarchy language"), ("system", "Update Omarchy"), ("system", "Kerma's settings file"),
 ];

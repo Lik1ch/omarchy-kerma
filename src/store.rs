@@ -200,6 +200,12 @@ impl Store {
             }
             lines.push(String::new());
         }
+        let capture = crate::capture::capture_lua(&Value::Object(self.object("capture")));
+        if !capture.is_empty() {
+            lines.push("-- Screenshot and recording folders".into());
+            lines.extend(capture);
+            lines.push(String::new());
+        }
         let cursor = crate::access::cursor_lua(&Value::Object(self.object("cursor")));
         if !cursor.is_empty() {
             lines.push("-- Pointer".into());
