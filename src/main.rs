@@ -22,6 +22,7 @@ mod proc;
 mod rules;
 mod security;
 mod snapshots;
+mod storage;
 mod store;
 mod system;
 mod theme;

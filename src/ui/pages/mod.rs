@@ -12,4 +12,5 @@ pub mod power;
 pub mod rules;
 pub mod security;
 pub mod sound;
+pub mod storage;
 pub mod system;

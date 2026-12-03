@@ -24,8 +24,8 @@ pub struct PageDef {
     pub build: fn(&Rc<Ctx>) -> gtk::Widget,
 }
 
-pub const PAGE_IDS: [&str; 15] =
-    ["look", "layout", "rules", "bar", "keys", "displays", "input", "sound", "power", "network", "bluetooth", "apps", "security", "access", "system"];
+pub const PAGE_IDS: [&str; 16] =
+    ["look", "layout", "rules", "bar", "keys", "displays", "input", "sound", "power", "storage", "network", "bluetooth", "apps", "security", "access", "system"];
 
 fn page_defs() -> Vec<PageDef> {
     use pages::*;
@@ -40,6 +40,7 @@ fn page_defs() -> Vec<PageDef> {
         p("Devices", "input", "Keyboard and mouse", "input-mouse-symbolic", input::build),
         p("Devices", "sound", "Sound", "audio-volume-high-symbolic", sound::build),
         p("Devices", "power", "Power and battery", "battery-good-symbolic", power::build),
+        p("Devices", "storage", "Drives and printers", "drive-harddisk-symbolic", storage::build),
         p("Connections", "network", "Network", "network-wireless-symbolic", network::build),
         p("Connections", "bluetooth", "Bluetooth", "bluetooth-symbolic", bluetooth::build),
         p("System", "apps", "Apps", "view-app-grid-symbolic", apps::build),
