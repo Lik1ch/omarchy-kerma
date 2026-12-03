@@ -19,6 +19,8 @@ struct Data {
     zones: Vec<String>,
     clock: Option<String>,
     examples: Vec<String>,
+    snapshots: bool,
+    systemd_boot: bool,
 }
 
 pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
@@ -33,6 +35,8 @@ pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
             zones: clock::zones(),
             clock: clock::clock_format(),
             examples: clock::FORMATS.iter().map(|(_, f)| clock::example(f)).collect(),
+            snapshots: crate::snapshots::available(),
+            systemd_boot: crate::snapshots::systemd_boot(),
         },
         page,
     )
@@ -124,6 +128,10 @@ fn page(ctx: &Rc<Ctx>, d: Data) -> gtk::Widget {
         },
     ));
 
+    if d.snapshots {
+        snapshots(ctx, &p, d.systemd_boot);
+    }
+
     let g = w::group(&p, &t("Updates and files"));
     let c = ctx.clone();
     g.add(&w::button_row(&t("Update Omarchy"), &t("Opens a terminal that updates the system."), &t("Update"), move || {
@@ -202,4 +210,68 @@ fn capture_folders(ctx: &Rc<Ctx>, p: &adw::PreferencesPage) {
         }));
         g.add(&r);
     }
+}
+
+/// Btrfs snapshots: one is made before every update; here one can be made
+/// by hand, and the system taken back to one.
+fn snapshots(ctx: &Rc<Ctx>, p: &adw::PreferencesPage, systemd_boot: bool) {
+    use crate::snapshots as snap;
+    let g = w::group(p, &t("System snapshots"));
+    g.set_description(Some(&t("A copy of the system as it was. Omarchy makes one before every update; if something breaks, the system can go back to it. Your home folder is not touched.")));
+    if let Some(n) = snap::booted_snapshot() {
+        let c = ctx.clone();
+        let r = w::button_row(&tf("Started from snapshot %1", &[&n.to_string()]), &t("Nothing is changed until you restore it. Restart to go back to the normal system."), &t("Keep this state"), move || {
+            let r = snap::restore(Some(n));
+            c.notify(&r);
+        });
+        r.add_css_class("search-hit");
+        g.add(&r);
+    }
+    let c = ctx.clone();
+    g.add(&w::button_row(&t("Make a snapshot now"), &t("Opens a terminal; it asks for your password."), &t("Create"), move || {
+        let r = snap::create();
+        c.notify(&r);
+    }));
+    if !systemd_boot {
+        // Limine lists the snapshots in its boot menu and restores from there.
+        let c = ctx.clone();
+        g.add(&w::button_row(&t("Go back to a snapshot"), &t("Pick one in the boot menu when the computer starts, then restore it from there or here."), &t("Restore…"), move || {
+            let r = snap::restore(None);
+            c.notify(&r);
+        }));
+    }
+    let list = adw::ExpanderRow::builder().title(t("Snapshots")).subtitle(t("Showing them asks for your password.")).build();
+    let loaded = std::cell::Cell::new(false);
+    let c = ctx.clone();
+    list.connect_expanded_notify(move |e| {
+        if !e.is_expanded() || loaded.replace(true) {
+            return;
+        }
+        let (c2, e2) = (c.clone(), e.clone());
+        c.bg(snap::list, move |r: Result<Vec<snap::Snapshot>, String>| match r {
+            Err(err) => {
+                e2.add_row(&w::row(&err, ""));
+            }
+            Ok(all) if all.is_empty() => e2.add_row(&w::row(&t("No snapshots yet"), "")),
+            Ok(all) => {
+                for s in all {
+                    let row = w::row(&format!("#{} · {}", s.number, s.date), &s.description);
+                    if systemd_boot {
+                        let (c3, n) = (c2.clone(), s.number);
+                        row.add_suffix(&w::button(&t("Start from it"), move || {
+                            let r = snap::boot_into(n);
+                            c3.notify(&r);
+                        }));
+                        let c3 = c2.clone();
+                        row.add_suffix(&w::button(&t("Restore…"), move || {
+                            let r = snap::restore(Some(n));
+                            c3.notify(&r);
+                        }));
+                    }
+                    e2.add_row(&row);
+                }
+            }
+        });
+    });
+    g.add(&list);
 }

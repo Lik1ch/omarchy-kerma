@@ -20,6 +20,7 @@ mod power;
 mod proc;
 mod rules;
 mod security;
+mod snapshots;
 mod store;
 mod system;
 mod theme;
