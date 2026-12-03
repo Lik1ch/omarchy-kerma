@@ -1,10 +1,11 @@
-//! System: screen, languages, updates. Power and idle live on the Power page.
+//! System: screen, date and time, languages, updates. Power and idle live on the Power page.
 
 use std::rc::Rc;
 
 use adw::prelude::*;
 
-use crate::i18n::{self, t};
+use crate::i18n::{self, t, tf};
+use crate::clock;
 use crate::system;
 use crate::ui::widgets as w;
 use crate::ui::Ctx;
@@ -14,6 +15,10 @@ struct Data {
     nightlight: bool,
     languages: Vec<system::Language>,
     language: String,
+    time: clock::TimeState,
+    zones: Vec<String>,
+    clock: Option<String>,
+    examples: Vec<String>,
 }
 
 pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
@@ -24,6 +29,10 @@ pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
             nightlight: system::nightlight(),
             languages: system::languages(),
             language: system::current_language(),
+            time: clock::state(),
+            zones: clock::zones(),
+            clock: clock::clock_format(),
+            examples: clock::FORMATS.iter().map(|(_, f)| clock::example(f)).collect(),
         },
         page,
     )
@@ -43,6 +52,35 @@ fn page(ctx: &Rc<Ctx>, d: Data) -> gtk::Widget {
     }));
     let c = ctx.clone();
     g.add(&w::button_row(&t("Bar"), "", &t("Show / hide"), move || c.run_then(|| system::omarchy_toggle("bar"), |_| {})));
+
+    let g = w::group(&p, &t("Date and time"));
+    if !d.zones.is_empty() {
+        let (c, zones) = (ctx.clone(), d.zones.clone());
+        let labels: Vec<String> = d.zones.iter().map(|z| z.replace('_', " ")).collect();
+        g.add(&w::combo_row(&t("Time zone"), "", &labels, d.zones.iter().position(|z| *z == d.time.zone), move |i| {
+            let z = zones[i].clone();
+            c.run_then(move || clock::set_zone(&z), |_| {});
+        }));
+    }
+    let c = ctx.clone();
+    let hint = if !d.time.ntp { String::new() } else if d.time.synced { t("Synchronized.") } else { t("Not synchronized yet.") };
+    g.add(&w::switch_row(&t("Set the time automatically"), &hint, d.time.ntp, move |on| {
+        c.run_then(move || clock::set_ntp(on), |_| {})
+    }));
+    if let Some(current) = &d.clock {
+        let mut formats: Vec<String> = clock::FORMATS.iter().map(|(q, _)| q.to_string()).collect();
+        let mut labels = d.examples.clone();
+        if !formats.contains(current) {
+            formats.push(current.clone());
+            labels.push(tf("Own: %1", &[current]));
+        }
+        let c = ctx.clone();
+        let sel = formats.iter().position(|f| f == current);
+        g.add(&w::combo_row(&t("Clock on the bar"), "", &labels, sel, move |i| {
+            let f = formats[i].clone();
+            c.run_then(move || clock::set_clock_format(&f), |_| {});
+        }));
+    }
 
     let g = w::group(&p, &t("Language"));
     // The app's own language: Omarchy's, or one of the catalogs.
