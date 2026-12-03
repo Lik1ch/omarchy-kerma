@@ -7,6 +7,7 @@ pub mod keys;
 pub mod layout;
 pub mod look;
 pub mod network;
+pub mod power;
 pub mod security;
 pub mod sound;
 pub mod system;

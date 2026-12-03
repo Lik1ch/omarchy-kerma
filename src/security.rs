@@ -265,6 +265,8 @@ pub fn run_in_terminal(action: &str) -> Res {
         "sudo-off" => "omarchy-sudo-passwordless --disable",
         "firewall-status" => "sudo ufw status verbose; read -rp 'Press Enter to close'",
         "update" => "omarchy-update",
+        "hibernation-setup" => "omarchy-hibernation-setup",
+        "hibernation-remove" => "omarchy-hibernation-remove",
         _ => return Ok(None),
     };
     open_terminal(cmd)

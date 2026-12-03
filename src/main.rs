@@ -12,6 +12,7 @@ mod monitors;
 mod network;
 mod paths;
 mod plugins;
+mod power;
 mod proc;
 mod security;
 mod store;

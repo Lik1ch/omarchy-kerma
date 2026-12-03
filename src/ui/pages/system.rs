@@ -1,4 +1,4 @@
-//! System: power and idle, screen, languages, updates.
+//! System: screen, languages, updates. Power and idle live on the Power page.
 
 use std::rc::Rc;
 
@@ -11,9 +11,6 @@ use crate::ui::Ctx;
 
 struct Data {
     info: String,
-    profiles: Vec<system::PowerProfile>,
-    screensaver: Option<i64>,
-    lock: Option<i64>,
     nightlight: bool,
     languages: Vec<system::Language>,
     language: String,
@@ -24,9 +21,6 @@ pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
         ctx,
         || Data {
             info: system::system_info(),
-            profiles: system::power_profiles(),
-            screensaver: system::idle_setting("screensaver"),
-            lock: system::idle_setting("lock"),
             nightlight: system::nightlight(),
             languages: system::languages(),
             language: system::current_language(),
@@ -35,43 +29,8 @@ pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
     )
 }
 
-fn idle_choices() -> Vec<(i64, String)> {
-    vec![
-        (60, t("1 min")),
-        (120, t("2 min")),
-        (300, t("5 min")),
-        (600, t("10 min")),
-        (900, t("15 min")),
-        (1800, t("30 min")),
-        (3600, t("1 hour")),
-        (0, t("Never")),
-    ]
-}
-
 fn page(ctx: &Rc<Ctx>, d: Data) -> gtk::Widget {
     let p = w::page("", &d.info);
-
-    let g = w::group(&p, &t("Power"));
-    let titles: Vec<String> = d.profiles.iter().map(|p| p.title.clone()).collect();
-    let names: Vec<String> = d.profiles.iter().map(|p| p.name.clone()).collect();
-    let c = ctx.clone();
-    g.add(&w::combo_row(&t("Power profile"), "", &titles, d.profiles.iter().position(|p| p.active), move |i| {
-        let n = names[i].clone();
-        c.run_then(move || system::set_power_profile(&n), |_| {});
-    }));
-    for (key, title, current) in [("screensaver", t("Screensaver after"), d.screensaver), ("lock", t("Lock after"), d.lock)] {
-        let choices = idle_choices();
-        let labels: Vec<String> = choices.iter().map(|c| c.1.clone()).collect();
-        let c = ctx.clone();
-        g.add(&w::combo_row(&title, "", &labels, choices.iter().position(|x| Some(x.0) == current), move |i| {
-            let r = system::set_idle_setting(key, choices[i].0);
-            c.notify(&r);
-        }));
-    }
-    let c = ctx.clone();
-    g.add(&w::button_row(&t("Stay awake"), &t("Keep the screen on for now."), &t("Toggle"), move || {
-        c.run_then(|| system::omarchy_toggle("idle"), |_| {})
-    }));
 
     let g = w::group(&p, &t("Screen"));
     let c = ctx.clone();
