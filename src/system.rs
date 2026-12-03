@@ -258,6 +258,7 @@ pub fn system_info() -> String {
 
 #[derive(Debug, Clone)]
 pub struct AudioDevice {
+    pub index: u64,
     pub name: String,
     pub title: String,
     pub volume: i64,
@@ -274,15 +275,9 @@ pub fn parse_audio(json_text: &str, default: &str, sink: bool) -> Vec<AudioDevic
             if !sink && name.ends_with(".monitor") {
                 return None;
             }
-            let volume = d
-                .get("volume")
-                .and_then(Value::as_object)
-                .and_then(|ch| ch.values().next())
-                .and_then(|c| c.get("value_percent"))
-                .and_then(Value::as_str)
-                .and_then(|p| p.trim_end_matches('%').trim().parse().ok())
-                .unwrap_or(0);
+            let volume = volume_percent(d);
             Some(AudioDevice {
+                index: d.get("index").and_then(Value::as_u64).unwrap_or(0),
                 title: d.get("description").and_then(Value::as_str).unwrap_or(&name).to_owned(),
                 volume,
                 mute: d.get("mute").and_then(Value::as_bool).unwrap_or(false),
@@ -291,6 +286,128 @@ pub fn parse_audio(json_text: &str, default: &str, sink: bool) -> Vec<AudioDevic
             })
         })
         .collect()
+}
+
+/// The first channel's volume, in percent.
+fn volume_percent(d: &Value) -> i64 {
+    d.get("volume")
+        .and_then(Value::as_object)
+        .and_then(|ch| ch.values().next())
+        .and_then(|c| c.get("value_percent"))
+        .and_then(Value::as_str)
+        .and_then(|p| p.trim_end_matches('%').trim().parse().ok())
+        .unwrap_or(0)
+}
+
+/// A program playing sound right now (a PipeWire stream).
+#[derive(Debug, Clone)]
+pub struct AudioStream {
+    pub index: u64,
+    pub title: String,
+    pub detail: String,
+    pub icon: String,
+    pub sink: u64,
+    pub volume: i64,
+    pub mute: bool,
+}
+
+pub fn parse_streams(json_text: &str) -> Vec<AudioStream> {
+    let Ok(Value::Array(all)) = serde_json::from_str::<Value>(json_text) else { return Vec::new() };
+    all.iter()
+        .filter_map(|d| {
+            let props = d.get("properties")?;
+            let prop = |k: &str| props.get(k).and_then(Value::as_str).unwrap_or("").trim().to_owned();
+            // Event sounds and peak meters come and go in a blink.
+            if prop("media.role") == "event" || prop("application.id") == "org.PulseAudio.pavucontrol" {
+                return None;
+            }
+            let mut title = prop("application.name");
+            if title.is_empty() {
+                title = prop("application.process.binary");
+            }
+            if title.is_empty() {
+                title = prop("node.name");
+            }
+            let media = prop("media.name");
+            let detail = if media == title || media.starts_with("audio stream") || media == "Playback" { String::new() } else { media };
+            Some(AudioStream {
+                index: d.get("index")?.as_u64()?,
+                title,
+                detail,
+                icon: prop("application.icon_name"),
+                sink: d.get("sink").and_then(Value::as_u64).unwrap_or(0),
+                volume: volume_percent(d),
+                mute: d.get("mute").and_then(Value::as_bool).unwrap_or(false),
+            })
+        })
+        .collect()
+}
+
+pub fn audio_streams() -> Vec<AudioStream> {
+    parse_streams(&proc::run("pactl", &["-f", "json", "list", "sink-inputs"]).out)
+}
+pub fn set_stream_volume(index: u64, percent: i64) {
+    proc::run("pactl", &["set-sink-input-volume", &index.to_string(), &format!("{percent}%")]);
+}
+pub fn set_stream_mute(index: u64, mute: bool) {
+    proc::run("pactl", &["set-sink-input-mute", &index.to_string(), if mute { "1" } else { "0" }]);
+}
+pub fn move_stream(index: u64, sink: &str) {
+    proc::run("pactl", &["move-sink-input", &index.to_string(), sink]);
+}
+
+/// A sound card and the ways it can work (profiles): a Bluetooth headset
+/// either plays good sound or works as a headset with a microphone.
+#[derive(Debug, Clone)]
+pub struct AudioCard {
+    pub name: String,
+    pub title: String,
+    pub bluetooth: bool,
+    /// (name, description), only the ones that can be used now.
+    pub profiles: Vec<(String, String)>,
+    pub active: String,
+}
+
+pub fn parse_cards(json_text: &str) -> Vec<AudioCard> {
+    let Ok(Value::Array(all)) = serde_json::from_str::<Value>(json_text) else { return Vec::new() };
+    all.iter()
+        .filter_map(|c| {
+            let name = c.get("name")?.as_str()?.to_owned();
+            let props = c.get("properties");
+            let prop = |k: &str| props.and_then(|p| p.get(k)).and_then(Value::as_str).unwrap_or("").to_owned();
+            let mut profiles: Vec<(String, String, i64)> = c
+                .get("profiles")?
+                .as_object()?
+                .iter()
+                .filter(|(_, p)| p.get("available").and_then(Value::as_bool).unwrap_or(true))
+                .map(|(n, p)| {
+                    let desc = p.get("description").and_then(Value::as_str).unwrap_or(n).to_owned();
+                    (n.clone(), desc, p.get("priority").and_then(Value::as_i64).unwrap_or(0))
+                })
+                .collect();
+            profiles.sort_by_key(|p| (p.0 == "off", -p.2));
+            let title = match prop("device.description") {
+                d if d.is_empty() => name.clone(),
+                d => d,
+            };
+            Some(AudioCard {
+                title,
+                bluetooth: prop("device.bus") == "bluetooth",
+                active: c.get("active_profile").and_then(Value::as_str).unwrap_or("").to_owned(),
+                profiles: profiles.into_iter().map(|(n, d, _)| (n, d)).collect(),
+                name,
+            })
+        })
+        // A choice of one is no choice.
+        .filter(|c| c.profiles.iter().filter(|p| p.0 != "off").count() > 1)
+        .collect()
+}
+
+pub fn audio_cards() -> Vec<AudioCard> {
+    parse_cards(&proc::run("pactl", &["-f", "json", "list", "cards"]).out)
+}
+pub fn set_card_profile(card: &str, profile: &str) -> Res {
+    command("pactl", &["set-card-profile", card, profile], None)
 }
 
 pub fn audio_devices(sink: bool) -> Vec<AudioDevice> {
@@ -397,5 +514,31 @@ mod tests {
         assert!(sinks[0].default);
         let sources = parse_audio(text, "", false);
         assert_eq!(sources.len(), 1);
+    }
+
+    #[test]
+    fn parses_streams_and_cards() {
+        let streams = r#"[{"index":42,"sink":3,"mute":false,
+            "volume":{"front-left":{"value_percent":"75%"}},
+            "properties":{"application.name":"Firefox","media.name":"YouTube","application.icon_name":"firefox"}},
+            {"index":43,"sink":3,"mute":false,"volume":{},"properties":{"media.role":"event","application.name":"bell"}}]"#;
+        let s = parse_streams(streams);
+        assert_eq!(s.len(), 1);
+        assert_eq!((s[0].index, s[0].sink, s[0].volume), (42, 3, 75));
+        assert_eq!(s[0].detail, "YouTube");
+
+        let cards = r#"[{"name":"bluez_card.X","active_profile":"a2dp-sink",
+            "properties":{"device.description":"Buds","device.bus":"bluetooth"},
+            "profiles":{"off":{"description":"Off","priority":0,"available":true},
+                "a2dp-sink":{"description":"High Fidelity Playback (A2DP Sink)","priority":40,"available":true},
+                "headset-head-unit":{"description":"Headset Head Unit (HSP/HFP)","priority":30,"available":true},
+                "bad":{"description":"Unplugged","priority":99,"available":false}}},
+            {"name":"single","active_profile":"x","properties":{},
+            "profiles":{"off":{"description":"Off"},"x":{"description":"X"}}}]"#;
+        let c = parse_cards(cards);
+        assert_eq!(c.len(), 1);
+        assert!(c[0].bluetooth);
+        let names: Vec<&str> = c[0].profiles.iter().map(|p| p.0.as_str()).collect();
+        assert_eq!(names, ["a2dp-sink", "headset-head-unit", "off"]);
     }
 }
